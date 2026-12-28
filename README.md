@@ -25,10 +25,10 @@
 
 ---
 
-## 在线体验（待开启 GitHub Pages）
+## 在线体验
 
-- Web 版地址：`https://abshawn.github.io/bookRecs/`（即将开启）
-- 代码仓库：`https://github.com/abshawn/bookRecs`
+- Web 版地址：https://abshawn.github.io/bookRecs/
+- 代码仓库：https://github.com/abshawn/bookRecs
 
 ---
 
@@ -68,7 +68,7 @@ npm run preview
 ## 项目路线图
 
 - [x] **Web MVP**：免登录即用、本地持久化、Open Library 检索 + 手动/拍照兜底、高清荐书卡导出
-- [ ] **GitHub Pages 自动部署**：一键上线免费 HTTPS 网页版
+- [x] **GitHub Pages 自动部署**：一键上线免费 HTTPS 网页版
 - [ ] **检索与 AI 增强**：接入更完善的中文书目检索与真实 AI 评审服务
 - [ ] **移动端 App 封装**：使用 Capacitor 打包 Android / iOS，跑通 Google Play 与 App Store 上架流程
 - [ ] **可选云同步**：按需增加可选登录与跨设备档案同步（不设强制登录墙）
