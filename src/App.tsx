@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnnualTheme, Book, BookRecord, Draft, RecipientType, Screen } from './types';
 import {
   buildQuestionFeedback,
@@ -8,10 +8,14 @@ import {
   questionScore,
 } from './rules/evaluation';
 import { pickCoverColor, SAMPLE_RECORDS, STARTER_BOOKS } from './services/bookSearch';
+import type { CapturedScreenshot } from './services/screenCapture';
+import type { ParsedIntent } from './utils/intentParser';
+import { downloadJsonBackup } from './utils/backup';
 import { GITHUB_REPO_URL, Header } from './components/Header';
 import { HomePage } from './pages/HomePage';
 import { RecipientPage } from './pages/RecipientPage';
 import { BookSearchPage } from './pages/BookSearchPage';
+import { ScreenshotOcrPage } from './pages/ScreenshotOcrPage';
 import { BookFixPage } from './pages/BookFixPage';
 import { ComposePage } from './pages/ComposePage';
 import { ReviewPage } from './pages/ReviewPage';
@@ -62,6 +66,10 @@ export default function App() {
   const [reason, setReason] = useState('');
   const [hasQ, setHasQ] = useState(false);
   const [question, setQuestion] = useState('');
+  const [intentText, setIntentText] = useState('');
+  const [searchSeed, setSearchSeed] = useState('');
+  // Transient screenshot kept strictly in React memory — NEVER written to localStorage
+  const [transientShot, setTransientShot] = useState<CapturedScreenshot | null>(null);
 
   const [records, setRecords] = useState<BookRecord[]>(loadRecords);
   const [draft, setDraft] = useState<Draft | null>(loadDraft);
@@ -74,11 +82,11 @@ export default function App() {
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number | null>(null);
 
-  function showToast(msg: string) {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2400);
-  }
+  }, []);
 
   // 持久化记录
   useEffect(() => {
@@ -100,6 +108,7 @@ export default function App() {
         reason,
         hasQ,
         question,
+        intentText: intentText || undefined,
         updatedAt: new Date().toISOString(),
       };
       setDraft(nextDraft);
@@ -109,11 +118,14 @@ export default function App() {
         // ignore quota issues during typing
       }
     }
-  }, [screen, theme, recipient, book, bookVerified, reason, hasQ, question]);
+  }, [screen, theme, recipient, book, bookVerified, reason, hasQ, question, intentText]);
 
-  // 切换页面回到顶部
+  // 切换页面回到顶部，并在离开截图识别页时释放原始截图内存
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
+    if (screen !== 'screenshotOcr') {
+      setTransientShot(null);
+    }
   }, [screen]);
 
   // 评审过渡动画
@@ -135,6 +147,23 @@ export default function App() {
     setReason('');
     setHasQ(false);
     setQuestion('');
+    setIntentText('');
+    setSearchSeed('');
+    setTransientShot(null);
+  }
+
+  function startFromIntent(intent: ParsedIntent) {
+    setTheme(null);
+    setRecipient(intent.recipient || '自己');
+    setBook(null);
+    setBookVerified(true);
+    setReason(intent.reasonHint || '');
+    setHasQ(false);
+    setQuestion('');
+    setIntentText(intent.raw);
+    setSearchSeed(intent.title);
+    setTransientShot(null);
+    setScreen('bookSearch');
   }
 
   function startGeneral() {
@@ -167,6 +196,8 @@ export default function App() {
     setReason(draft.reason);
     setHasQ(draft.hasQ);
     setQuestion(draft.question);
+    setIntentText(draft.intentText || '');
+    setTransientShot(null);
     setScreen(draft.book ? 'compose' : 'bookSearch');
   }
 
@@ -204,8 +235,47 @@ export default function App() {
   function handleConfirmFix(updated: Book) {
     setBook(updated);
     setBookVerified(true);
+    setTransientShot(null);
     showToast('书籍信息已确认');
     setScreen('compose');
+  }
+
+  function handleScreenshotReady(shot: CapturedScreenshot, queryTitle: string) {
+    setSearchSeed(queryTitle);
+    setTransientShot(shot);
+    setScreen('screenshotOcr');
+  }
+
+  function handleConfirmOcrBook(confirmed: Book) {
+    setBook(confirmed);
+    setBookVerified(true);
+    // Immediately drop full screenshot from memory after saving only compressed cover + metadata
+    setTransientShot(null);
+    showToast('已确认书籍信息，原截图已从内存中释放');
+    setScreen('compose');
+  }
+
+  function handleExportBackup() {
+    try {
+      const filename = downloadJsonBackup(records, draft);
+      showToast(`已导出本地备份：${filename}`);
+    } catch {
+      showToast('导出备份失败，请重试');
+    }
+  }
+
+  function handleConfirmCurrentCoverRights() {
+    if (!current) return;
+    const updatedRecord: BookRecord = {
+      ...current,
+      book: {
+        ...current.book,
+        coverRightsConfirmed: true,
+      },
+    };
+    setCurrent(updatedRecord);
+    setRecords((prev) => prev.map((r) => (r.id === updatedRecord.id ? updatedRecord : r)));
+    showToast('已确认此封面仅作个人荐书展示');
   }
 
   const issues = getValidityIssues({
@@ -267,6 +337,7 @@ export default function App() {
           <HomePage
             draft={draft}
             recordCount={records.length}
+            onStartFromIntent={startFromIntent}
             onStartGeneral={startGeneral}
             onStartScene={startScene}
             onStartTheme={startTheme}
@@ -291,9 +362,32 @@ export default function App() {
           <BookSearchPage
             recipient={recipient}
             theme={theme}
+            initialQuery={searchSeed}
+            intentText={intentText}
             onPickBook={handlePickBook}
+            onScreenshotReady={handleScreenshotReady}
             onManualAdd={handleManualAdd}
-            onBack={() => setScreen(theme ? 'recipient' : 'recipient')}
+            onBack={() => setScreen(intentText ? 'home' : 'recipient')}
+            onToast={showToast}
+          />
+        )}
+
+        {screen === 'screenshotOcr' && transientShot && (
+          <ScreenshotOcrPage
+            screenshot={transientShot}
+            initialTitle={searchSeed}
+            recipient={recipient}
+            theme={theme}
+            onConfirm={handleConfirmOcrBook}
+            onRetake={() => {
+              setTransientShot(null);
+              setScreen('bookSearch');
+            }}
+            onBack={() => {
+              setTransientShot(null);
+              setScreen('bookSearch');
+            }}
+            onToast={showToast}
           />
         )}
 
@@ -363,6 +457,7 @@ export default function App() {
         {screen === 'card' && current && (
           <CardPage
             record={current}
+            onConfirmCoverRights={handleConfirmCurrentCoverRights}
             onFinish={() => setScreen('archive')}
             onBack={() => setScreen('archive')}
             onToast={showToast}
@@ -381,6 +476,8 @@ export default function App() {
               setHonorBack('archive');
               setScreen('honorWall');
             }}
+            onExportBackup={handleExportBackup}
+            onUpdateStory={(id, story) => { setRecords(prev => prev.map(r => r.id===id ? {...r,story} : r)); showToast('已保存这段故事'); }}
           />
         )}
 

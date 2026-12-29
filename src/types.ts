@@ -2,6 +2,7 @@ export type Screen =
   | 'home'
   | 'recipient'
   | 'bookSearch'
+  | 'screenshotOcr'
   | 'bookFix'
   | 'compose'
   | 'reviewing'
@@ -15,7 +16,9 @@ export type RecipientType = '自己' | '孩子' | '父母' | '朋友' | '爱人'
 
 export type AnnualTheme = '2027' | null;
 
-export type BookSource = 'preset' | 'openlibrary' | 'manual';
+export type BookSource = 'preset' | 'openlibrary' | 'manual' | 'douban_screenshot' | 'screenshot';
+
+export type CoverSource = 'remote' | 'upload' | 'screenshot_crop' | 'none';
 
 export interface Book {
   id: string;
@@ -26,8 +29,13 @@ export interface Book {
   isbn: string;
   desc: string;
   color: string;
-  coverUrl?: string; // Remote API cover URL or compressed data URL from user upload/camera
+  coverUrl?: string; // Remote API cover URL or compressed cropped/uploaded data URL
   source: BookSource;
+  sourceLabel?: string; // Optional user-editable source label (e.g. "豆瓣读书页面截图")
+  sourceUrl?: string; // Optional user-editable public page URL
+  coverSource?: CoverSource;
+  coverRightsConfirmed?: boolean; // Explicit user confirmation before sharing/publishing local cover
+  verifiedAt?: string;
   complete: boolean; // True when title, author, and press are all present
 }
 
@@ -39,7 +47,29 @@ export interface Draft {
   reason: string;
   hasQ: boolean;
   question: string;
+  intentText?: string;
   updatedAt: string;
+}
+
+export interface CropRect {
+  /** Normalized coordinates in [0, 1] */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface OcrBBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface OcrBlock {
+  text: string;
+  bbox: OcrBBox;
+  confidence?: number;
 }
 
 export interface QuestionFeedback {
@@ -60,6 +90,13 @@ export interface ValidityIssue {
   text: string;
 }
 
+export interface RecommendationStory {
+  recommender?: string;
+  recipient?: string;
+  feedback?: string;
+  updatedAt?: string;
+}
+
 export interface BookRecord {
   id: string;
   book: Book;
@@ -75,6 +112,7 @@ export interface BookRecord {
   realm: string | null; // Snapshot at publish time for card footer
   eventGranted: boolean;
   sample: boolean;
+  story?: RecommendationStory; // Private local notes, not copied into the share card.
 }
 
 export interface RealmRequirement {

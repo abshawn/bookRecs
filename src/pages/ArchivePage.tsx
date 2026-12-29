@@ -1,6 +1,6 @@
-import React from 'react';
-import { Award, Calendar, Plus } from 'lucide-react';
-import type { BookRecord } from '../types';
+import React, { useState } from 'react';
+import { Award, Calendar, Download, Plus } from 'lucide-react';
+import type { BookRecord, RecommendationStory } from '../types';
 import { getRealmInfo, realmLine } from '../rules/evaluation';
 import { BookCover } from '../components/BookCover';
 
@@ -9,6 +9,8 @@ interface ArchivePageProps {
   onStartNew: () => void;
   onOpenCard: (record: BookRecord) => void;
   onOpenHonorWall: () => void;
+  onExportBackup: () => void;
+  onUpdateStory: (id: string, story: RecommendationStory) => void;
 }
 
 export const ArchivePage: React.FC<ArchivePageProps> = ({
@@ -16,6 +18,8 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
   onStartNew,
   onOpenCard,
   onOpenHonorWall,
+  onExportBackup,
+  onUpdateStory,
 }) => {
   if (records.length === 0) {
     return (
@@ -75,10 +79,16 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
             每一条记录都来自你的真实发布，点开任意一本书可重新查看和导出荐书卡。
           </p>
         </div>
-        <button className="btn btn-primary" onClick={onStartNew}>
-          <Plus size={16} />
-          再荐一本
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary" onClick={onExportBackup}>
+            <Download size={16} />
+            导出 JSON 备份
+          </button>
+          <button className="btn btn-primary" onClick={onStartNew}>
+            <Plus size={16} />
+            再荐一本
+          </button>
+        </div>
       </div>
 
       {/* 顶部摘要 */}
@@ -131,13 +141,13 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
 
       {/* 书目列表 */}
       <div className="section-label">
-        <span>我推荐过的书</span>
+        <span>人与书之间的故事</span>
         {hasSample && <span className="chip amber">含示例数据</span>}
       </div>
 
       <div className="book-list" style={{ marginBottom: 32 }}>
         {records.map((r) => (
-          <button key={r.id} className="book-item" onClick={() => onOpenCard(r)}>
+          <div key={r.id} className="story-entry"><button className="book-item" style={{width:"100%"}} onClick={() => onOpenCard(r)}>
             <BookCover book={r.book} width={60} height={84} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: 'var(--serif)', fontSize: 17, fontWeight: 700, color: 'var(--ink)' }}>
@@ -166,6 +176,8 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
               </div>
             </div>
           </button>
+          <StoryEditor record={r} onSave={(story) => onUpdateStory(r.id, story)} />
+          </div>
         ))}
       </div>
 
@@ -204,3 +216,22 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
     </div>
   );
 };
+
+function StoryEditor({record,onSave}:{record:BookRecord;onSave:(story:RecommendationStory)=>void}) {
+  const [from,setFrom]=useState(record.story?.recommender||'');
+  const [to,setTo]=useState(record.story?.recipient||'');
+  const [feedback,setFeedback]=useState(record.story?.feedback||'');
+  const [saved,setSaved]=useState(false);
+  return <details className="story-notes" style={{margin:'4px 0 18px',padding:'8px 14px',background:'var(--surface)',border:'1px solid var(--line)',borderRadius:8}}>
+    <summary style={{cursor:'pointer',fontSize:13,color:'var(--ink-2)'}}>
+      {record.story?.recipient ? `写给 ${record.story.recipient} · 私人故事` : '记录具体的人与后来发生的事（选填）'}
+    </summary>
+    <p style={{fontSize:12,color:'var(--ink-3)',margin:'10px 0'}}>只在本地档案和你导出的备份保存，不出现在公开荐书卡。</p>
+    <div className="story-person-grid" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8}}>
+      <label className="field-label">推荐人（昵称）<input className="input" placeholder="例如：爸爸" value={from} maxLength={60} onChange={e=>{setFrom(e.target.value);setSaved(false)}}/></label>
+      <label className="field-label">推荐给谁（昵称）<input className="input" placeholder="例如：孩子的昵称" value={to} maxLength={60} onChange={e=>{setTo(e.target.value);setSaved(false)}}/></label>
+    </div>
+    <label className="field-label" style={{marginTop:10}}>阅读反馈或后续故事<textarea className="textarea" placeholder="对方读了之后有什么感受？后来发生了什么？" style={{minHeight:72}} value={feedback} maxLength={3000} onChange={e=>{setFeedback(e.target.value);setSaved(false)}}/></label>
+    <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{onSave({recommender:from.trim(),recipient:to.trim(),feedback:feedback.trim(),updatedAt:new Date().toISOString()});setSaved(true)}}>{saved?'已保存到本地':'保存这个故事'}</button>
+  </details>;
+}

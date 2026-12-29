@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
-import { ArrowLeft, Check, Copy, Download } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, ShieldAlert } from 'lucide-react';
 import type { BookRecord, CardPaperStyle } from '../types';
+import { exportCardElementToPng } from '../utils/cardExport';
 import { RecommendCard } from '../components/RecommendCard';
 import { Toggle } from '../components/Toggle';
 
 interface CardPageProps {
   record: BookRecord;
+  onConfirmCoverRights?: () => void;
   onFinish: () => void;
   onBack: () => void;
   onToast: (msg: string) => void;
@@ -20,6 +21,7 @@ const PAPER_OPTIONS: Array<{ id: CardPaperStyle; label: string; swatch: string }
 
 export const CardPage: React.FC<CardPageProps> = ({
   record,
+  onConfirmCoverRights,
   onFinish,
   onBack,
   onToast,
@@ -29,23 +31,24 @@ export const CardPage: React.FC<CardPageProps> = ({
   const [showHonor, setShowHonor] = useState(false); // 默认隐藏荣誉，保持书与理由为主角
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+
+  const isLocalCoverUnconfirmed = Boolean(
+    record.book.coverUrl?.startsWith('data:') && !record.book.coverRightsConfirmed
+  );
 
   async function handleDownload() {
     if (!cardRef.current) return;
     try {
       setExporting(true);
-      const dataUrl = await toPng(cardRef.current, {
-        cacheBust: true,
-        pixelRatio: 2.5,
-      });
+      const dataUrl = await exportCardElementToPng(cardRef.current, { pixelRatio: 2 });
       const link = document.createElement('a');
       link.download = `荐书卡-${record.book.title}.png`;
       link.href = dataUrl;
       link.click();
       onToast('已生成高清荐书卡图片');
     } catch {
-      onToast('如果封面是外链图片，可能受浏览器跨域限制；可尝试上传本地封面后重试');
+      onToast('导出失败；若封面是外链图片，可能受浏览器跨域限制，可上传本地封面后重试');
     } finally {
       setExporting(false);
     }
@@ -158,6 +161,36 @@ export const CardPage: React.FC<CardPageProps> = ({
               <Toggle on={showHonor} onToggle={() => setShowHonor((v) => !v)} />
             </div>
           </div>
+
+          {isLocalCoverUnconfirmed && (
+            <div
+              className="card"
+              style={{
+                padding: 14,
+                background: 'var(--amber-bg)',
+                borderColor: 'var(--amber-line)',
+                fontSize: 12.5,
+                color: 'var(--amber)',
+                lineHeight: 1.6,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, marginBottom: 4 }}>
+                <ShieldAlert size={14} />
+                <span>封面版权提醒</span>
+              </div>
+              <span>此记录使用本地图片作为封面，对外分享前请确认仅用于个人荐书展示。</span>
+              {onConfirmCoverRights && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm btn-full"
+                  style={{ marginTop: 8 }}
+                  onClick={onConfirmCoverRights}
+                >
+                  确认仅作个人展示
+                </button>
+              )}
+            </div>
+          )}
 
           <button
             className="btn btn-primary btn-full btn-lg"

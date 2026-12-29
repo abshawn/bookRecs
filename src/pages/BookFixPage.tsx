@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { ArrowLeft, Camera, Trash2, Upload } from 'lucide-react';
-import type { Book } from '../types';
+import type { Book, CoverSource } from '../types';
 import { compressCoverImage, pickCoverColor } from '../services/bookSearch';
+import { validateIsbn } from '../utils/isbn';
 import { BookCover } from '../components/BookCover';
 
 interface BookFixPageProps {
@@ -22,12 +23,20 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
   const [press, setPress] = useState(book.press || '');
   const [year, setYear] = useState(book.year || '');
   const [isbn, setIsbn] = useState(book.isbn || '');
+  const [sourceLabel, setSourceLabel] = useState(book.sourceLabel || '');
+  const [sourceUrl, setSourceUrl] = useState(book.sourceUrl || '');
   const [coverUrl, setCoverUrl] = useState<string | undefined>(book.coverUrl);
+  const [coverSource, setCoverSource] = useState<CoverSource>(
+    book.coverSource || (book.coverUrl ? (book.coverUrl.startsWith('data:') ? 'upload' : 'remote') : 'none')
+  );
+  const [rightsConfirmed, setRightsConfirmed] = useState(Boolean(book.coverRightsConfirmed));
   const [uploading, setUploading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
+  const isLocalCover = Boolean(coverUrl && (coverUrl.startsWith('data:') || coverSource === 'upload' || coverSource === 'screenshot_crop'));
+  const isbnCheck = isbn.trim() ? validateIsbn(isbn) : null;
   const reqOK = Boolean(title.trim() && author.trim() && press.trim());
   const previewBook: Book = {
     ...book,
@@ -50,9 +59,11 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
     }
     try {
       setUploading(true);
-      const dataUrl = await compressCoverImage(file);
+      const dataUrl = await compressCoverImage(file, 420, 0.78);
       setCoverUrl(dataUrl);
-      onToast('封面照片已添加');
+      setCoverSource('upload');
+      setRightsConfirmed(false);
+      onToast('封面照片已压缩并添加');
     } catch {
       onToast('图片处理失败，请换一张重试');
     } finally {
@@ -72,8 +83,13 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
       author: author.trim(),
       press: press.trim(),
       year: year.trim(),
-      isbn: isbn.trim(),
+      isbn: isbnCheck?.valid ? isbnCheck.formatted : isbn.trim(),
+      sourceLabel: sourceLabel.trim() || undefined,
+      sourceUrl: sourceUrl.trim() || undefined,
       coverUrl,
+      coverSource: coverUrl ? coverSource : 'none',
+      coverRightsConfirmed: isLocalCover ? rightsConfirmed : undefined,
+      verifiedAt: new Date().toISOString(),
       color: book.color || pickCoverColor(title.trim() + author.trim()),
       complete: true,
     });
@@ -103,7 +119,7 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>书籍封面（选填）</div>
             <p style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.6, marginBottom: 14 }}>
-              如果接口没带封面，可以上传图片或直接用手机拍书封；不上传也会自动生成简洁的排版封面。
+              可以上传图片或用手机拍书封（自动压缩保存）；不上传也会生成简洁的排版封面。
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button
@@ -128,26 +144,40 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  onClick={() => setCoverUrl(undefined)}
+                  onClick={() => {
+                    setCoverUrl(undefined);
+                    setCoverSource('none');
+                    setRightsConfirmed(false);
+                  }}
                 >
                   <Trash2 size={14} />
                   移除封面
                 </button>
               )}
             </div>
+            {isLocalCover && (
+              <label className="confirm-check" style={{ marginTop: 12, fontSize: 12.5 }}>
+                <input
+                  type="checkbox"
+                  checked={rightsConfirmed}
+                  onChange={(e) => setRightsConfirmed(e.target.checked)}
+                />
+                <span>我确认此封面仅用于个人荐书卡片展示，版权归原权利人所有。</span>
+              </label>
+            )}
             <input
               ref={cameraInputRef}
               type="file"
               accept="image/*"
               capture="environment"
-              onChange={handleFileChange}
+              onChange={(e) => void handleFileChange(e)}
               hidden
             />
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*"
-              onChange={handleFileChange}
+              onChange={(e) => void handleFileChange(e)}
               hidden
             />
           </div>
@@ -206,7 +236,7 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
             <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
             <div className="field" style={{ marginBottom: 0 }}>
               <label className="field-label">出版年</label>
               <input
@@ -222,7 +252,39 @@ export const BookFixPage: React.FC<BookFixPageProps> = ({
                 className="input"
                 value={isbn}
                 onChange={(e) => setIsbn(e.target.value)}
-                placeholder="选填"
+                placeholder="选填（自动校验）"
+              />
+              {isbnCheck && (
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    marginTop: 4,
+                    color: isbnCheck.valid ? 'var(--pine)' : 'var(--seal)',
+                  }}
+                >
+                  {isbnCheck.reason}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">来源标签</label>
+              <input
+                className="input"
+                value={sourceLabel}
+                onChange={(e) => setSourceLabel(e.target.value)}
+                placeholder="例如：豆瓣读书页面"
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label className="field-label">来源链接</label>
+              <input
+                className="input"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="选填，公开书籍页 URL"
               />
             </div>
           </div>

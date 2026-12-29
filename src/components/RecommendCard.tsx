@@ -7,7 +7,7 @@ interface RecommendCardProps {
   paperStyle: CardPaperStyle;
   showQuestion: boolean;
   showHonor: boolean;
-  cardRef?: React.RefObject<HTMLDivElement>;
+  cardRef?: React.RefObject<HTMLElement>;
 }
 
 export const RecommendCard: React.FC<RecommendCardProps> = ({
@@ -20,7 +20,11 @@ export const RecommendCard: React.FC<RecommendCardProps> = ({
   const { book } = record;
 
   return (
-    <div ref={cardRef} className={`rec-card ${paperStyle}`}>
+    <article
+      ref={cardRef}
+      className={`rec-card ${paperStyle}`}
+      aria-label={`《${book.title}》荐书卡，推荐给${record.recipient}`}
+    >
       <div className="rec-card-top">
         <BookCover book={book} width={86} height={120} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -62,6 +66,6 @@ export const RecommendCard: React.FC<RecommendCardProps> = ({
           荐
         </div>
       </div>
-    </div>
+    </article>
   );
 };

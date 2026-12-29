@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react';
 import type { AnnualTheme, Book, RecipientType } from '../types';
 import { hasRealText } from '../rules/evaluation';
 import { BookCover } from '../components/BookCover';
@@ -61,7 +61,24 @@ export const ComposePage: React.FC<ComposePageProps> = ({
             <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>
               {book.author || '作者待补充'}
               {book.press ? ` · ${book.press}` : ''}
+              {book.year ? `（${book.year}）` : ''}
             </div>
+            {(book.sourceLabel || book.sourceUrl) && (
+              <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {book.sourceLabel && <span>来源：{book.sourceLabel}</span>}
+                {book.sourceUrl && /^https?:\/\//i.test(book.sourceUrl) && (
+                  <a
+                    href={book.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'var(--blue)', display: 'inline-flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}
+                  >
+                    打开原页面
+                    <ExternalLink size={11} />
+                  </a>
+                )}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
               <span className="chip">推荐给「{recipient || '自己'}」</span>
               {theme && <span className="chip amber">{theme} 年度荐书</span>}
