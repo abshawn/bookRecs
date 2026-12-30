@@ -5,13 +5,13 @@ import { parseBookMetadataFromOcr, isLikelyBookResultsText, chooseBookTitleFromO
 import { suggestCoverRect } from '../src/utils/coverSuggest.ts';
 
 describe('domestic search and single-book intake', () => {
-  it('only offers verified domestic search sites and encodes the user’s title', () => {
+  it('offers only Douban for desktop and mobile, preserving the encoded title', () => {
     const links = buildPublicSearchLinks('纳瓦尔宝典');
-    assert.deepEqual(links.map(x => x.id), ['douban','weread']);
+    assert.deepEqual(links.map(x => x.id), ['douban']);
     assert.ok(links[0].url.includes(encodeURIComponent('纳瓦尔宝典')));
     assert.equal(new URL(links[0].url).hostname, 'search.douban.com');
-    assert.equal(new URL(links[1].url).hostname, 'weread.qq.com');
     const mobile = buildPublicSearchLinks('纳瓦尔宝典', true);
+    assert.deepEqual(mobile.map(x => x.id), ['douban']);
     assert.equal(new URL(mobile[0].url).hostname, 'm.douban.com');
     assert.equal(new URL(mobile[0].url).searchParams.get('query'), '纳瓦尔宝典');
   });

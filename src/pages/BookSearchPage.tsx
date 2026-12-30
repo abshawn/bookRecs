@@ -185,7 +185,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
 
       <h1 className="page-title">找到并确认你想推荐的书</h1>
       <p className="page-desc">
-        手动录入，或从豆瓣读书、微信读书找到单本图书的详情页，再导入截图。在本机自动识别可见的书目信息和封面。
+        在豆瓣读书搜索单本图书详情，回来导入截图即可在本机识别书目信息与封面。已有其他书籍详情截图也可以直接导入；找不到书可手动录入。
       </p>
 
       {/* 目标书名输入框 */}
@@ -210,23 +210,13 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
         )}
       </div>
 
-      <div className="card" style={{ padding: 18, marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>方式一 · 手动录入</div>
-          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>直接填写书名、作者、出版社，可上传书封。</div>
-        </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onManualAdd(query.trim())}>
-          <Plus size={14} /> 手动录入
-        </button>
-      </div>
-
-      {/* 方式二：显式打开国内公开书页 */}
+      {/* 步骤 A：打开豆瓣公开书页 */}
       <div className="card" style={{ padding: 22, marginTop: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>方式二 · 搜索并识别截图</div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>① 豆瓣搜索单本详情</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-              先搜索，再点进所需版本的单本详情，确保截图同时包含书名、作者、出版社和书封（如有）。不要截搜索结果列表。{isMobile ? ' 截图后按浏览器返回键，选书进度会自动恢复。' : ''}
+              搜索后点进所需版本的单本详情，截图尽量包含书名、作者、出版社和书封（如有）。不要截搜索结果列表。{isMobile ? ' 截图后按浏览器返回键，选书进度会自动恢复。' : ''}
             </div>
           </div>
         </div>
@@ -330,6 +320,16 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
             {captureError}
           </div>
         )}
+      </div>
+
+      <div className="card" style={{ padding: 18, marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>找不到这本书？手动录入</div>
+          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>直接填写书名、作者、出版社，可上传书封。也可直接导入已有的单本图书详情截图。</div>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onManualAdd(query.trim())}>
+          <Plus size={14} /> 手动录入
+        </button>
       </div>
 
     </div>

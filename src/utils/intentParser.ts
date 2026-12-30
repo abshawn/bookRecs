@@ -212,20 +212,13 @@ export function buildDoubanSearchUrl(title: string, mobile = false): string {
 
 export function buildPublicSearchLinks(title: string, mobile = false): PublicBookSearchLink[] {
   const q = (title || '').trim();
-  const encoded = encodeURIComponent(q);
   return [
     {
       id: 'douban',
       label: '豆瓣读书',
       url: buildDoubanSearchUrl(q, mobile),
-      hint: '首选：核对纸书作者、出版社、版次；点进单本详情。',
+      hint: '核对纸书作者、出版社、版次；点进单本详情。',
       primary: true,
-    },
-    {
-      id: 'weread',
-      label: '微信读书',
-      url: q ? `https://weread.qq.com/web/search/books?keyword=${encoded}` : 'https://weread.qq.com/',
-      hint: '备选：核对电子书版本；点进单本详情，出版社不显示时打开版权信息或手填。',
     },
   ];
 }

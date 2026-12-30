@@ -64,7 +64,7 @@ describe('intentParser', () => {
       `https://search.douban.com/book/subject_search?search_text=${encodeURIComponent('反向学习')}&cat=1001`
     );
     const links = buildPublicSearchLinks('置身事内');
-    assert.deepEqual(links.map(l => l.id), ['douban', 'weread']);
+    assert.deepEqual(links.map(l => l.id), ['douban']);
     assert.equal(links[0].id, 'douban');
     assert.ok(links[0].url.includes(encodeURIComponent('置身事内')));
   });
