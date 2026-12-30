@@ -4,6 +4,7 @@ import type { BookRecord, CardPaperStyle } from '../types';
 import { exportCardElementToPng } from '../utils/cardExport';
 import { RecommendCard } from '../components/RecommendCard';
 import { Toggle } from '../components/Toggle';
+import { BOOKRECS_HOME_URL } from '../utils/projectLinks';
 
 interface CardPageProps {
   record: BookRecord;
@@ -29,6 +30,7 @@ export const CardPage: React.FC<CardPageProps> = ({
   const [paperStyle, setPaperStyle] = useState<CardPaperStyle>('warm');
   const [showQuestion, setShowQuestion] = useState(true);
   const [showHonor, setShowHonor] = useState(false); // 默认隐藏荣誉，保持书与理由为主角
+  const [showProjectLink, setShowProjectLink] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
@@ -64,6 +66,7 @@ export const CardPage: React.FC<CardPageProps> = ({
     if (showQuestion && record.hasQ && record.question.trim()) {
       lines.push('', `一个值得想一想的问题：${record.question}`);
     }
+    if (showProjectLink) lines.push('', '荐书 BookRecs：' + BOOKRECS_HOME_URL);
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopied(true);
@@ -99,6 +102,7 @@ export const CardPage: React.FC<CardPageProps> = ({
             paperStyle={paperStyle}
             showQuestion={showQuestion}
             showHonor={showHonor}
+            showProjectLink={showProjectLink}
           />
         </div>
 
@@ -159,6 +163,13 @@ export const CardPage: React.FC<CardPageProps> = ({
             >
               <span style={{ fontSize: 13.5 }}>在落款处展示我的境界</span>
               <Toggle on={showHonor} onToggle={() => setShowHonor((v) => !v)} />
+            </div>
+            <div
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', gap: 12 }}
+              onClick={() => setShowProjectLink(v => !v)}
+            >
+              <span style={{ fontSize: 13.5 }}>在卡片底部展示荐书入口</span>
+              <Toggle label="在卡片底部展示荐书入口" on={showProjectLink} onToggle={() => setShowProjectLink(v => !v)} />
             </div>
           </div>
 

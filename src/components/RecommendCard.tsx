@@ -1,12 +1,14 @@
 import React from 'react';
 import type { BookRecord, CardPaperStyle } from '../types';
 import { BookCover } from './BookCover';
+import { BOOKRECS_HOME_URL, BOOKRECS_REPO_URL, BOOKRECS_QR_DATA_URL } from '../utils/projectLinks';
 
 interface RecommendCardProps {
   record: BookRecord;
   paperStyle: CardPaperStyle;
   showQuestion: boolean;
   showHonor: boolean;
+  showProjectLink?: boolean;
   cardRef?: React.RefObject<HTMLElement>;
 }
 
@@ -15,6 +17,7 @@ export const RecommendCard: React.FC<RecommendCardProps> = ({
   paperStyle,
   showQuestion,
   showHonor,
+  showProjectLink = true,
   cardRef,
 }) => {
   const { book } = record;
@@ -66,6 +69,19 @@ export const RecommendCard: React.FC<RecommendCardProps> = ({
           荐
         </div>
       </div>
+      {showProjectLink && (
+        <div className="rec-card-project">
+          <div className="rec-card-project-copy">
+            <a className="rec-card-project-name" href={BOOKRECS_HOME_URL} target="_blank" rel="noopener noreferrer">荐书 BookRecs</a>
+            <div className="rec-card-project-caption">长按识别二维码 · 写下你的荐书故事</div>
+            <a className="rec-card-project-url" href={BOOKRECS_HOME_URL} target="_blank" rel="noopener noreferrer">abshawn.github.io/bookRecs/</a>
+            <a className="rec-card-project-repo" href={BOOKRECS_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub 开源项目</a>
+          </div>
+          <a className="rec-card-project-qr" href={BOOKRECS_HOME_URL} target="_blank" rel="noopener noreferrer" aria-label="打开荐书 BookRecs">
+            <img src={BOOKRECS_QR_DATA_URL} width={104} height={104} alt="扫描二维码，访问 BookRecs 荐书工具" />
+          </a>
+        </div>
+      )}
     </article>
   );
 };

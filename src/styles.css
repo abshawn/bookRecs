@@ -1245,3 +1245,41 @@ button, input, textarea {
     display: none;
   }
 }
+
+/* Quiet, opt-out public project footer. QR keeps its white four-module quiet zone on every card theme. */
+.rec-card-project {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-top: 1px solid rgba(128, 124, 114, 0.20);
+  padding-top: 15px;
+  margin-top: 20px;
+}
+.rec-card-project-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.rec-card-project-name {
+  display: inline-block;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.rec-card-project-caption { opacity: .78; margin-top: 3px; }
+.rec-card-project-url, .rec-card-project-repo {
+  display: block;
+  color: inherit;
+  opacity: .76;
+  font-size: 11px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.rec-card-project-url { margin-top: 3px; }
+.rec-card-project-repo { margin-top: 2px; }
+.rec-card-project-name:hover, .rec-card-project-url:hover, .rec-card-project-repo:hover { text-decoration: underline; }
+.rec-card-project-qr { flex: 0 0 104px; display: block; width: 104px; height: 104px; }
+.rec-card-project-qr img { display: block; width: 104px; height: 104px; image-rendering: pixelated; }
