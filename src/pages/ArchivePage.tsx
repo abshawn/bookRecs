@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { Award, Calendar, Download, Plus } from 'lucide-react';
-import type { BookRecord, RecommendationStory } from '../types';
+import { Award, Calendar, Plus } from 'lucide-react';
+import type { BookRecord, Draft, BackupMergePreview, RecommendationStory } from '../types';
 import { getRealmInfo, realmLine } from '../rules/evaluation';
 import { BookCover } from '../components/BookCover';
+import { ArchiveDataTools } from '../components/ArchiveDataTools';
 
 interface ArchivePageProps {
   records: BookRecord[];
+  draft: Draft | null;
+  onImportBackup: (preview: BackupMergePreview) => string | null;
   onStartNew: () => void;
   onOpenCard: (record: BookRecord) => void;
   onOpenHonorWall: () => void;
@@ -15,12 +18,15 @@ interface ArchivePageProps {
 
 export const ArchivePage: React.FC<ArchivePageProps> = ({
   records,
+  draft,
+  onImportBackup,
   onStartNew,
   onOpenCard,
   onOpenHonorWall,
   onExportBackup,
   onUpdateStory,
 }) => {
+  const dataTools = <ArchiveDataTools records={records} draft={draft} onExportBackup={onExportBackup} onImportBackup={onImportBackup} />;
   if (records.length === 0) {
     return (
       <div
@@ -61,6 +67,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
           <Plus size={17} />
           去荐一本书
         </button>
+        {dataTools}
       </div>
     );
   }
@@ -80,10 +87,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" onClick={onExportBackup}>
-            <Download size={16} />
-            导出 JSON 备份
-          </button>
+          {dataTools}
           <button className="btn btn-primary" onClick={onStartNew}>
             <Plus size={16} />
             再荐一本

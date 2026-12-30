@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { AnnualTheme, Book, BookRecord, Draft, RecipientType, Screen } from './types';
+import type { AnnualTheme, Book, BookRecord, BackupMergePreview, Draft, RecipientType, Screen } from './types';
 import {
   buildQuestionFeedback,
   getRealmInfo,
@@ -7,10 +7,10 @@ import {
   qualityScore,
   questionScore,
 } from './rules/evaluation';
-import { pickCoverColor, SAMPLE_RECORDS, STARTER_BOOKS } from './services/bookSearch';
+import { pickCoverColor, STARTER_BOOKS } from './services/bookSearch';
 import type { CapturedScreenshot } from './services/screenCapture';
 import type { ParsedIntent } from './utils/intentParser';
-import { downloadJsonBackup } from './utils/backup';
+import { downloadJsonBackup, mergeBackupRecords, persistMergedBackup } from './utils/backup';
 import { GITHUB_REPO_URL, Header } from './components/Header';
 import { HomePage } from './pages/HomePage';
 import { RecipientPage } from './pages/RecipientPage';
@@ -75,8 +75,7 @@ export default function App() {
   const [draft, setDraft] = useState<Draft | null>(loadDraft);
   const [current, setCurrent] = useState<BookRecord | null>(null);
   const [promoted, setPromoted] = useState(false);
-  const [eventEligible, setEventEligible] = useState(false);
-  const [showTools, setShowTools] = useState(false);
+  const eventEligible = false;
   const [honorBack, setHonorBack] = useState<Screen>('honor');
 
   const [toast, setToast] = useState('');
@@ -476,7 +475,17 @@ export default function App() {
               setHonorBack('archive');
               setScreen('honorWall');
             }}
+            draft={draft}
             onExportBackup={handleExportBackup}
+            onImportBackup={preview => {
+              const merged = mergeBackupRecords(records, draft, preview);
+              const result = persistMergedBackup(localStorage, STORAGE_RECORDS_KEY, STORAGE_DRAFT_KEY, merged);
+              if (!result.ok) return result.error;
+              setRecords(merged.records);
+              if (merged.draftRestored) setDraft(merged.draft);
+              showToast(`导入完成：新增 ${merged.addedCount} 条档案，跳过 ${merged.skippedDuplicateCount} 条重复${merged.draftRestored ? '，已恢复草稿' : ''}。`);
+              return null;
+            }}
             onUpdateStory={(id, story) => { setRecords(prev => prev.map(r => r.id===id ? {...r,story} : r)); showToast('已保存这段故事'); }}
           />
         )}
@@ -498,115 +507,8 @@ export default function App() {
           >
             GitHub · bookRecs
           </a>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => setShowTools(true)}
-            style={{ fontSize: 12 }}
-          >
-            体验与调试工具
-          </button>
         </div>
       </footer>
-
-      {showTools && (
-        <div className="modal-backdrop" onClick={() => setShowTools(false)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h2 style={{ fontFamily: 'var(--serif)', fontSize: 20 }}>体验与调试工具</h2>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowTools(false)}>
-                关闭
-              </button>
-            </div>
-            <p style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.65, marginBottom: 18 }}>
-              仅供本地体验边界规则使用，不影响正式产品主流程。
-            </p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>「首批荐书人」活动资格</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                    当前：{eventEligible ? '满足资格（发布时将授予）' : '不满足'}
-                  </div>
-                </div>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setEventEligible((v) => !v)}
-                >
-                  {eventEligible ? '取消资格' : '设为满足'}
-                </button>
-              </div>
-
-              <div className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>演练：推广词写进提问</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                    验证有效性检查同时覆盖理由与提问
-                  </div>
-                </div>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setBook(STARTER_BOOKS[0]);
-                    setBookVerified(true);
-                    setRecipient('自己');
-                    setReason('好');
-                    setHasQ(true);
-                    setQuestion('加微信领取优惠券');
-                    setShowTools(false);
-                    setScreen('reviewResult');
-                  }}
-                >
-                  立即演练
-                </button>
-              </div>
-
-              <div className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>载入示例档案数据</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                    添加 2 条带「示例」标记的荐书记录
-                  </div>
-                </div>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setRecords(SAMPLE_RECORDS);
-                    setShowTools(false);
-                    setScreen('archive');
-                    showToast('已载入 2 条示例记录');
-                  }}
-                >
-                  载入示例
-                </button>
-              </div>
-
-              <div className="card" style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>清空所有本地记录与草稿</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                    恢复首次打开的空状态
-                  </div>
-                </div>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  style={{ color: 'var(--seal)' }}
-                  onClick={() => {
-                    setRecords([]);
-                    clearDraft();
-                    setCurrent(null);
-                    setShowTools(false);
-                    setScreen('home');
-                    showToast('已清空本地数据');
-                  }}
-                >
-                  清空
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

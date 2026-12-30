@@ -148,3 +148,43 @@ export interface RealmInfo {
 }
 
 export type CardPaperStyle = 'paper' | 'warm' | 'ink';
+
+export interface BookRecsBackupPayload {
+  format: 'jianbook_backup_v1';
+  exportedAt: string;
+  recordCount: number;
+  records: BookRecord[];
+  draft: Draft | null;
+}
+
+export interface BackupMergePreview {
+  format: 'jianbook_backup_v1';
+  exportedAt: string;
+  totalInBackup: number;
+  validRealCount: number;
+  toImportCount: number;
+  duplicateExistingCount: number;
+  duplicateInFileCount: number;
+  duplicateTotalCount: number;
+  skippedSampleCount: number;
+  backupHasDraft: boolean;
+  existingHasDraft: boolean;
+  willRestoreDraft: boolean;
+  recordsToAdd: BookRecord[];
+  draftToRestore: Draft | null;
+}
+
+export interface BackupMergeResult {
+  records: BookRecord[];
+  draft: Draft | null;
+  addedCount: number;
+  skippedDuplicateCount: number;
+  skippedSampleCount: number;
+  draftRestored: boolean;
+}
+
+export interface BackupStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
