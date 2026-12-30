@@ -115,12 +115,12 @@ export async function captureSingleScreenFrame(): Promise<CapturedScreenshot> {
 }
 
 /**
- * Convert an uploaded or pasted image File into a transient canvas PNG data URL (max 1920px).
+ * Convert an uploaded or pasted image File into a transient canvas PNG data URL (max 2560px).
  */
 export function loadImageFileToScreenshot(
   file: File,
   origin: 'paste' | 'upload' = 'upload',
-  maxDim = 1920
+  maxDim = 2560
 ): Promise<CapturedScreenshot> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {

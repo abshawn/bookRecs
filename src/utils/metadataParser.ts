@@ -100,7 +100,7 @@ function isLikelyUiNoise(line: string): boolean {
  * Extract book metadata from raw OCR text WITHOUT hallucination.
  * Missing or uncertain fields are intentionally left empty or marked low-confidence.
  */
-export function parseBookMetadataFromOcr(rawText: string): ParsedBookMetadata {
+export function parseBookMetadataFromOcr(rawText: string, bookHint = ''): ParsedBookMetadata {
   const warnings: string[] = [];
   const normalizedRaw = (rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
 
@@ -135,6 +135,27 @@ export function parseBookMetadataFromOcr(rawText: string): ParsedBookMetadata {
     };
   }
 
+  // Mobile detail pages often omit labels: “刘澜 / 机械工业出版社 / 2025-3出版”.
+  // Only infer the author when a real publisher segment establishes the structure.
+  let mobileLine: { author: string; press: string; year: string; lineIndex: number; evidence: string } | null = null;
+  for (let i=0;i<lines.length;i++) {
+    const line=lines[i];
+    if(/^(?:作者|出版社|出品方|提供方|类别|字数|出版年|出版时间|ISBN)/i.test(line)) continue;
+    const parts=line.split(/\s*[/／|｜丨]\s*/).map(cleanValue).filter(Boolean);
+    const pIndex=parts.findIndex(p=>/(?:出版社|出版公司|印书馆|出版集团)$/.test(p));
+    if(pIndex>=0 && pIndex<parts.length && parts[pIndex].length<=30) {
+      const a=pIndex>0?parts.slice(0,pIndex).join(' / '):'';
+      const isAuthor=a.length>0&&a.length<=35&&!isLikelyUiNoise(a)&&!/(?:ISBN|出版|评分|图书|豆瓣|https?|\d{3,})/i.test(a);
+      const y=extractYear(parts.slice(pIndex+1).join(' '));
+      if(isAuthor || y) {
+        mobileLine={author:isAuthor?a:'',press:parts[pIndex],year:y,lineIndex:i,evidence:line};break;
+      }
+    }
+    // The OCR engine may read the two separators as middle dots.
+    const compact=line.match(/^(.{1,24}?)\s*[·•]\s*([^·•]{2,30}(?:出版社|出版公司|印书馆|出版集团))\s*[·•]\s*((?:19|20)\d{2}.*)$/);
+    if(compact && !isLikelyUiNoise(compact[1])) {mobileLine={author:cleanValue(compact[1]),press:cleanValue(compact[2]),year:extractYear(compact[3]),lineIndex:i,evidence:line};break;}
+  }
+
   // 1) Author
   const authorHit = extractLabeledValue(lines, /^(?:作\s*者|著\s*者|编\s*著|Author)\s*[:：]?/i);
   const author: ExtractedField = authorHit
@@ -143,17 +164,21 @@ export function parseBookMetadataFromOcr(rawText: string): ParsedBookMetadata {
         confidence: 'high',
         evidence: authorHit.evidence,
       }
-    : { ...EMPTY_FIELD };
+    : mobileLine?.author
+      ? {value: mobileLine.author, confidence: 'medium', evidence: mobileLine.evidence}
+      : { ...EMPTY_FIELD };
 
   // 2) Publisher / Press
   let pressHit = extractLabeledValue(lines, /^(?:出\s*版\s*社|出版方|Publisher)\s*[:：]?/i);
   let press: ExtractedField = { ...EMPTY_FIELD };
   if (pressHit) {
     press = { value: pressHit.value, confidence: 'high', evidence: pressHit.evidence };
+  } else if (mobileLine?.press) {
+    press = { value: mobileLine.press, confidence: 'medium', evidence: mobileLine.evidence };
   } else {
     // Conservative fallback: a standalone line explicitly naming a publisher
     const standalonePress = lines.find((l) =>
-      /(?:出版社|出版公司|印书馆|出版集团)/.test(l) && l.length <= 36
+      /(?:出版社|出版公司|印书馆|出版集团)/.test(l) && l.length <= 36 && !/[/／|｜]/.test(l)
     );
     if (standalonePress) {
       const cleaned = cleanValue(standalonePress.replace(/^.*?[：:]/, ''));
@@ -165,7 +190,7 @@ export function parseBookMetadataFromOcr(rawText: string): ParsedBookMetadata {
 
   // 3) Publication Year
   const yearHit = extractLabeledValue(lines, /^(?:出\s*版\s*年|出版时间|出版日期|发行时间|Published)\s*[:：]?/i);
-  let year: ExtractedField = { ...EMPTY_FIELD };
+  let year: ExtractedField = mobileLine?.year ? {value: mobileLine.year, confidence:'medium',evidence:mobileLine.evidence} : { ...EMPTY_FIELD };
   if (pressHit) {
     const combined = pressHit.value.match(/^(.*?)\s*[/／|｜]\s*((?:19|20)\d{2}(?:[-/.年]\d{1,2})?)\s*$/);
     if (combined) {
@@ -230,15 +255,31 @@ export function parseBookMetadataFromOcr(rawText: string): ParsedBookMetadata {
       };
     } else {
       // Choose the first clean non-metadata, non-UI line before the author/press block
-      const metadataStartIdx = [authorHit?.lineIndex, pressHit?.lineIndex]
+      const metadataStartIdx = [authorHit?.lineIndex, pressHit?.lineIndex, mobileLine?.lineIndex]
         .filter((x): x is number => typeof x === 'number')
         .sort((a, b) => a - b)[0];
       const searchLimit = metadataStartIdx !== undefined && metadataStartIdx > 0 ? metadataStartIdx : Math.min(6, lines.length);
 
-      for (let i = 0; i < searchLimit; i++) {
+      // In a mobile full-screen screenshot, the title is usually immediately
+      // above the byline; the earlier browser title/nav rows are not the book title.
+      const normalizedHint=bookHint.replace(/[\s：:《》·]/g,'');
+      const normalizedTitle=(v:string)=>v.replace(/[\s：:《》·]/g,'');
+      if (normalizedHint && mobileLine && mobileLine.lineIndex>0) {
+        const matching=lines.slice(0,mobileLine.lineIndex).map(cleanValue).find(v=>v.length<=48&&!isLikelyUiNoise(v)&&!(/豆瓣|https?:|m\.douban\.com/i.test(v))&&normalizedTitle(v).includes(normalizedHint));
+        if(matching)title={value:matching,confidence:'medium',evidence:matching};
+      }
+      if (!title.value && mobileLine?.author && mobileLine.lineIndex > 0) {
+        for (let i=mobileLine.lineIndex-1;i>=Math.max(0,mobileLine.lineIndex-3);i--) {
+          const candidate=cleanValue(lines[i]);
+          if(candidate && candidate.length<=48 && !(/^[A-Za-z]{1,3}$/.test(candidate)&&/[\u3400-\u9fff]/.test(mobileLine.author)) && !isLikelyUiNoise(candidate) && !/豆瓣|出版社|ISBN|m\.douban\.com|\bhttps?\b|\d{1,2}:\d{2}/i.test(candidate)) {
+            title={value:candidate,confidence:'medium',evidence:lines[i]};break;
+          }
+        }
+      }
+      for (let i = 0; !title.value && i < searchLimit; i++) {
         const candidate = cleanValue(lines[i]);
         if (candidate.length < 1 || candidate.length > 48) continue;
-        if (isLikelyUiNoise(candidate)) continue;
+        if (isLikelyUiNoise(candidate) || /豆瓣|m\.douban\.com|\d{1,2}:\d{2}/i.test(candidate)) continue;
         if (/(?:出版社|出版公司|印书馆|ISBN)/i.test(candidate)) continue;
         title = {
           value: candidate,

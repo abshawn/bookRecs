@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, ShieldAlert } from 'lucide-react';
-import type { BookRecord, CardPaperStyle } from '../types';
+import type { BookRecord, CardPaperStyle, RecipientType } from '../types';
 import { exportCardElementToPng } from '../utils/cardExport';
 import { RecommendCard } from '../components/RecommendCard';
 import { Toggle } from '../components/Toggle';
@@ -9,6 +9,7 @@ import { BOOKRECS_HOME_URL } from '../utils/projectLinks';
 interface CardPageProps {
   record: BookRecord;
   onConfirmCoverRights?: () => void;
+  onChangeRecipient?: (recipient: RecipientType) => void;
   onFinish: () => void;
   onBack: () => void;
   onToast: (msg: string) => void;
@@ -23,6 +24,7 @@ const PAPER_OPTIONS: Array<{ id: CardPaperStyle; label: string; swatch: string }
 export const CardPage: React.FC<CardPageProps> = ({
   record,
   onConfirmCoverRights,
+  onChangeRecipient,
   onFinish,
   onBack,
   onToast,
@@ -94,6 +96,16 @@ export const CardPage: React.FC<CardPageProps> = ({
         </p>
       </div>
 
+      {!record.sample && onChangeRecipient && (
+        <div className="card" style={{padding:14,marginBottom:14,display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+          <label htmlFor="card-recipient" style={{fontWeight:600,fontSize:14}}>修改推荐对象</label>
+          <select id="card-recipient" className="input" style={{width:'auto',minWidth:120,flex:'0 1 160px'}} value={record.recipient} disabled={exporting}
+              onChange={e => onChangeRecipient(e.target.value as RecipientType)}>
+            {(['自己','孩子','父母','朋友','爱人'] as RecipientType[]).map(who => <option key={who} value={who}>{who}</option>)}
+          </select>
+          <span style={{fontSize:12,color:'var(--ink-3)',flex:'1 1 140px'}}>自动更新原档案和卡片，重新保存图片即可。</span>
+        </div>
+      )}
       <div className="card-layout">
         <div style={{ padding: '12px 0' }}>
           <RecommendCard

@@ -124,8 +124,9 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
   }, [screenshot.dataUrl]);
 
   const applyParsedMetadata = useCallback((text: string) => {
-    const meta = parseBookMetadataFromOcr(text);
+    const meta = parseBookMetadataFromOcr(text, initialTitle);
     setParsed(meta);
+    setFieldsConfirmed(false);
     if (meta.title.value) {
       const normalized=(v:string)=>v.replace(/[\s：:《》]/g,'');
       if (!initialTitle.trim() || normalized(meta.title.value).includes(normalized(initialTitle)) || normalized(initialTitle).includes(normalized(meta.title.value))) setTitle(meta.title.value);
@@ -292,7 +293,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
 
       <h1 className="page-title">确认书籍信息与封面</h1>
       <p className="page-desc">
-        截图仅在当前页面内存中用于本地中文 OCR 和裁切封面，离开或确认后立即释放；不会上传到任何服务器，也不会写入本地存储。
+        自动识别填入下方书目信息，并自动裁切书封。只需核对，必要时调整。完整截图仅在本机内存处理。
       </p>
 
       {/* OCR 状态栏 */}
@@ -562,7 +563,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
             )}
           </div>
 
-          <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <div className="ocr-confirm-actions" style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
               取消
             </button>

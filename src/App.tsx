@@ -263,6 +263,23 @@ export default function App() {
     }
   }
 
+  function handleChangeCurrentRecipient(who: RecipientType) {
+    if (!current || current.sample || current.recipient === who) return;
+    const updatedRecord = { ...current, recipient: who, score: qualityScore(current.reason, who) };
+    const nextRecords = records.map(r => r.id === updatedRecord.id ? updatedRecord : r);
+    // The edited card's displayed realm and quality should reflect its corrected recipient.
+    updatedRecord.realm = getRealmInfo(nextRecords).realm;
+    try {
+      localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(nextRecords));
+    } catch {
+      showToast('未能保存修改，请检查本地存储后重试');
+      return;
+    }
+    setCurrent(updatedRecord);
+    setRecords(nextRecords);
+    showToast('推荐对象已更新，可以重新保存图片');
+  }
+
   function handleConfirmCurrentCoverRights() {
     if (!current) return;
     const updatedRecord: BookRecord = {
@@ -457,6 +474,7 @@ export default function App() {
           <CardPage
             record={current}
             onConfirmCoverRights={handleConfirmCurrentCoverRights}
+            onChangeRecipient={handleChangeCurrentRecipient}
             onFinish={() => setScreen('archive')}
             onBack={() => setScreen('archive')}
             onToast={showToast}

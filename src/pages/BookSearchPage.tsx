@@ -57,6 +57,16 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [pasteActive, setPasteActive] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    window.matchMedia('(max-width: 700px)').matches ||
+    /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 700px)');
+    const update = () => setIsMobile(mq.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const displayMediaOk = useMemo(() => isDisplayMediaSupported(), []);
@@ -170,7 +180,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
 
       <h1 className="page-title">找到并确认你想推荐的书</h1>
       <p className="page-desc">
-        本工具不后台抓取网页、不绕过登录或验证码。你可以点击公开链接在新标签页找到目标书页，然后用截图或上传图片在浏览器本地识别书目与裁切封面。
+        找到书籍详情页，截图后回到这里即可。我们在你的设备上自动识别书目信息和封面，不用手动抄写。
       </p>
 
       {/* 目标书名输入框 */}
@@ -201,7 +211,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
           <div>
             <div style={{ fontSize: 15, fontWeight: 700 }}>① 打开公开页面，找到这本书</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-              普通外链由你主动点击打开；请在目标书页选中正确版本后再回到这里。
+              点击搜索，打开正确的书籍详情页，然后截取整个页面（不必先裁剪）。
             </div>
           </div>
           <button
@@ -241,7 +251,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
           <div>
             <div style={{ fontSize: 15, fontWeight: 700 }}>② 导入书页截图，本地识别书目与封面</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-              打开书籍详情页后，回到这里截图、粘贴或上传。
+              {isMobile ? '手机：在书页按系统截图键，回这里选择相册中的截图。' : '电脑：在书页截图到剪贴板，回这里直接按 Ctrl+V / ⌘+V，无需保存文件。'}
             </div>
           </div>
           <span className="chip pine">
@@ -250,66 +260,38 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
           </span>
         </div>
 
-        <div
-          style={{
-            fontSize: 12.5,
-            color: 'var(--ink-2)',
-            background: 'var(--bg-soft)',
-            borderRadius: 8,
-            padding: '10px 13px',
-            marginBottom: 16,
-            lineHeight: 1.65,
-          }}
-        >
-          {displayMediaOk
-            ? '权限说明：点击「获取页面截图」后，浏览器会弹出共享选择器，请你手动选择该书籍标签页或窗口。我们只截取当前一帧画面，并立即停止共享，不会持续录屏或保存完整截图。'
-            : '当前浏览器不支持网页屏幕共享（如部分手机浏览器），请先截图后使用下方「上传截图」或「粘贴截图」。'}
-        </div>
-
-        <div className="capture-actions-grid">
-          {displayMediaOk && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void handleCaptureScreen()}
-              disabled={capturing}
-            >
-              {capturing ? (
-                <Loader2 size={16} style={{ animation: 'spin 0.8s linear infinite' }} />
-              ) : (
-                <Monitor size={16} />
-              )}
-              {capturing ? '等待选择并截取一帧…' : '获取页面截图'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <ImagePlus size={16} />
-            上传 / 手机选择截图
+        {isMobile ? (
+          <button type="button" className="btn btn-primary btn-full btn-lg" onClick={() => fileInputRef.current?.click()}>
+            <ImagePlus size={18} /> 从相册选择截图
           </button>
-
-          <button
-            type="button"
-            className={`btn btn-secondary ${pasteActive ? 'active-ring' : ''}`}
-            onClick={() => {
-              setPasteActive(true);
-              onToast('请直接按 Ctrl+V（Mac 为 ⌘+V）粘贴截图图片');
-              window.setTimeout(() => setPasteActive(false), 3000);
-            }}
-          >
-            <ClipboardPaste size={16} />
-            粘贴截图（Ctrl+V / ⌘+V）
+        ) : (
+          <button type="button" className={`btn btn-primary btn-full btn-lg ${pasteActive ? 'active-ring' : ''}`} onClick={() => {
+            setPasteActive(true);
+            onToast('直接按 Ctrl+V（Mac 为 ⌘+V），不用先保存文件');
+            window.setTimeout(() => setPasteActive(false), 4000);
+          }}>
+            <ClipboardPaste size={18} /> 直接粘贴截图（Ctrl+V / ⌘+V）
           </button>
+        )}
+        <div style={{fontSize:12.5,color:'var(--ink-3)',marginTop:8,lineHeight:1.6}}>
+          {isMobile ? '支持手机全屏截图 PNG / JPG，不需要手动裁书封。' : '截图后回到本页，直接按快捷键；无需先点按钮。'}
         </div>
-
+        <details style={{marginTop:12}}>
+          <summary style={{cursor:'pointer',fontSize:13,color:'var(--ink-2)'}}>其他导入方式</summary>
+          <div className="capture-actions-grid" style={{marginTop:10}}>
+            {!isMobile && <button type="button" className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}><ImagePlus size={16} /> 从文件选择截图</button>}
+            {isMobile && <button type="button" className="btn btn-secondary" onClick={() => {setPasteActive(true);onToast('如果剪贴板中有图片，可使用系统粘贴操作');}}><ClipboardPaste size={16} /> 粘贴截图</button>}
+            {!isMobile && displayMediaOk && <button type="button" className="btn btn-secondary" onClick={() => void handleCaptureScreen()} disabled={capturing}>
+              {capturing ? <Loader2 size={16} style={{animation:'spin 0.8s linear infinite'}} /> : <Monitor size={16} />}
+              {capturing ? '等待选择并截取一帧…' : '共享窗口截图'}
+            </button>}
+          </div>
+          {!isMobile && displayMediaOk && <p style={{fontSize:12,color:'var(--ink-3)',marginTop:6}}>共享窗口需浏览器授权；仅截取一帧并立即停止共享。</p>}
+        </details>
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*" aria-label="选择书籍页面截图"
           onChange={(e) => void handleFileUpload(e)}
           hidden
         />

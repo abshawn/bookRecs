@@ -63,11 +63,12 @@ function imageFromUrl(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function preparedCanvas(img: HTMLImageElement, textColumn: boolean) {
+function preparedCanvas(img: HTMLImageElement, mode: 'column' | 'full' | 'portrait-band') {
   const ow = img.naturalWidth, oh = img.naturalHeight;
+  const portrait = ow / oh < .9;
   let x = 0, y = 0, w = ow, h = oh;
   let cropped = false;
-  if (textColumn && ow / oh > 1.15) {
+  if (mode !== 'full') {
     const probe = document.createElement('canvas');
     probe.width = Math.min(ow, 520);
     probe.height = Math.round(oh * probe.width / ow);
@@ -75,7 +76,16 @@ function preparedCanvas(img: HTMLImageElement, textColumn: boolean) {
     ctx.drawImage(img, 0, 0, probe.width, probe.height);
     const suggestion = suggestCoverRect(ctx.getImageData(0, 0, probe.width, probe.height), []);
     const r = suggestion.rect;
-    if (suggestion.confidence !== 'low' && r.x + r.w < 0.55 && r.h > 0.3) {
+    if (portrait && suggestion.confidence !== 'low') {
+      x = Math.round((r.x + r.w + .012) * ow);
+      y = Math.round(Math.max(0, r.y - .024) * oh);
+      w = Math.max(1, Math.round(ow * .985) - x);
+      h = Math.min(oh-y, Math.round((r.h * (mode==='portrait-band' ? .60 : .98) + .035) * oh));
+      cropped = true;
+    } else if (portrait && mode==='column') {
+      // Unknown portrait layout: try a generous top-right book detail region.
+      x=Math.round(ow*.30); y=Math.round(oh*.085); w=Math.round(ow*.69); h=Math.round(oh*.42);cropped=true;
+    } else if (mode==='column' && ow / oh > 1.15 && suggestion.confidence !== 'low' && r.x + r.w < 0.55 && r.h > 0.3) {
       x = Math.round((r.x + r.w + 0.020) * ow);
       y = Math.round(Math.max(0, r.y - 0.022) * oh);
       w = Math.max(1, ow - x - Math.round(ow * 0.04));
@@ -83,7 +93,7 @@ function preparedCanvas(img: HTMLImageElement, textColumn: boolean) {
       cropped = true;
     }
   }
-  const scale = Math.min(3, Math.max(1, 1900 / Math.max(w, h)));
+  const scale = Math.min(3, Math.max(.70, (portrait&&cropped?1800:1900) / Math.max(w, h)));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(w * scale));
   canvas.height = Math.max(1, Math.round(h * scale));
@@ -93,19 +103,33 @@ function preparedCanvas(img: HTMLImageElement, textColumn: boolean) {
   ctx.drawImage(img, x, y, w, h, 0, 0, canvas.width, canvas.height);
   const pixels = ctx.getImageData(0,0,canvas.width,canvas.height);
   const d = pixels.data;
-  let bright=0, n=0;
-  for(let i=0;i<d.length;i+=64){if((d[i]+d[i+1]+d[i+2])/3>205)bright++; n++;}
-  // Light backgrounds often contain grey author/ISBN text; retain it using a higher threshold.
-  if(bright/n>0.55){
+  let bright=0,n=0;
+  const hist=new Uint32Array(256);
+  for(let i=0;i<d.length;i+=32){
+    const gray=Math.round(.299*d[i]+.587*d[i+1]+.114*d[i+2]);
+    hist[gray]++;if(gray>205)bright++; n++;
+  }
+  const percentile=(p:number)=>{let c=0;for(let i=0;i<256;i++){c+=hist[i];if(c>=p*n)return i;}return 255;};
+  const median=percentile(.5),hi=percentile(.985);
+  // The mobile Douban detail hero uses white / pale small text over a colored background.
+  // In a focused crop, invert that polarity and retain low-contrast byline characters.
+  if (portrait&&cropped&&median<184&&hi>median+12) {
+    const cut=median+Math.max(9,Math.min(26,(hi-median)*.25));
     for(let i=0;i<d.length;i+=4){
-      const gray=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+      const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+      const v=gray>cut?0:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;
+    }
+    ctx.putImageData(pixels,0,0);
+  } else if(bright/n>0.55) {
+    // Retain gray metadata text on white background.
+    for(let i=0;i<d.length;i+=4){
+      const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2];
       const v=gray<205?0:255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255;
     }
     ctx.putImageData(pixels,0,0);
   }
   return {canvas,x,y,scaleX:canvas.width/w,scaleY:canvas.height/h,cropped};
 }
-
 /** Real browser OCR. All model/worker requests are same-origin; screenshots stay inside this device. */
 export async function recognizeScreenshotText(
   imageInput: string,
@@ -138,9 +162,9 @@ export async function recognizeScreenshotText(
     })) as unknown as WorkerLike;
     if(expired){await w.terminate();throw new Error('识别已取消');}
     worker=w;
-    async function attempt(column:boolean) {
-      const prep=preparedCanvas(img,column);
-      await w.setParameters({tessedit_pageseg_mode:prep.cropped?'6':'11'});
+    async function attempt(mode:'column'|'full'|'portrait-band') {
+      const prep=preparedCanvas(img,mode);
+      await w.setParameters({tessedit_pageseg_mode:mode==='portrait-band'?'11':prep.cropped?'6':'11'});
       const {data}=await w.recognize(prep.canvas,{}, {text:true,blocks:true});
       const blocks=(data.blocks||[]).filter(b=>b?.bbox&&b.text).map(b=>({...b,bbox:{
         x0:b.bbox.x0/prep.scaleX+prep.x,y0:b.bbox.y0/prep.scaleY+prep.y,
@@ -148,13 +172,30 @@ export async function recognizeScreenshotText(
       }}));
       return {text:(data.text||'').trim(),blocks,confidence:Math.round(data.confidence||0),cropped:prep.cropped};
     }
-    let result=await attempt(true);
-    const score=(text:string)=>{const m=parseBookMetadataFromOcr(text);return Number(!!m.title.value)+Number(!!m.author.value)*2+Number(!!m.press.value)*2+Number(!!m.isbnValidation?.valid)*3};
-    if(result.cropped && score(result.text)<7 && !expired){
-      const alt=await attempt(false);
-      if(score(alt.text)>score(result.text))result=alt;
+    const portrait=img.naturalWidth/img.naturalHeight<.9;
+    let result=await attempt('column');
+    const normalize=(v:string)=>v.replace(/[\s：:《》·]/g,'');
+    const quality=(text:string)=>{
+      const m=parseBookMetadataFromOcr(text,opts?.bookHint);
+      const hint=normalize(opts?.bookHint||'');
+      const title=normalize(m.title.value);
+      const titleFits=title&&(!hint||title.includes(hint)||hint.includes(title));
+      return {score:Number(!!titleFits)*2+Number(!!m.author.value)*3+Number(!!m.press.value)*3+Number(!!m.isbnValidation?.valid)*2+Number(!!m.year.value),
+        essential:Boolean(titleFits&&m.author.value&&m.press.value),validIsbn:Boolean(m.isbnValidation?.valid)};
+    };
+    const consider=(alt:typeof result)=>{
+      const a=quality(alt.text),b=quality(result.text);
+      if(a.score>b.score || (a.score===b.score&&alt.confidence>result.confidence+8))result=alt;
+    };
+    if(portrait && !quality(result.text).essential && !expired) {
+      // Retry a tighter detail band with a different segmentation mode only if essential fields are missing.
+      progress?.({stage:'recognizing',message:'正在尝试增强手机书目文字…',progress:.55});
+      consider(await attempt('portrait-band'));
     }
-    progress?.({stage:'done',message:'识别完成，请核对以下字段。',progress:1});
+    if(result.cropped&&!expired&&(!quality(result.text).essential||(!portrait&&!quality(result.text).validIsbn))) {
+      progress?.({stage:'recognizing',message:'正在补充识别截图其他区域…',progress:.75});
+      consider(await attempt('full'));
+    }    progress?.({stage:'done',message:'识别完成，请核对以下字段。',progress:1});
     return {text:result.text,blocks:result.blocks,confidence:result.confidence,elapsedMs:Math.round(performance.now()-startedAt),engine:'tesseract.js'};
   }
   try { return await Promise.race([execute(),stopped]); }

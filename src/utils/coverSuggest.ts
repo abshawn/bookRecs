@@ -97,6 +97,63 @@ function findMetadataColumnLeft(ocrBlocks: OcrBlock[], imgWidth: number): number
  * Suggest a book cover crop rectangle using OCR layout clues + left-region visual contrast.
  * Pure function so it can be unit-tested in Node with synthetic image buffers.
  */
+/** Portrait screenshots frequently have browser chrome and a colored full-width hero.
+ * Estimate background separately on each row and look for a continuous, book-shaped
+ * object left of the metadata, rather than projecting all non-white pixels at once.
+ */
+export function suggestPortraitCover(image: SimpleImageData): CoverSuggestion | null {
+  const {width:w,height:h,data}=image;
+  if(w/h>0.9 || w<80 || h<120) return null;
+  const step=Math.max(1,Math.floor(w/240));
+  const sx=Math.round(w*.015), ex=Math.round(w*.43);
+  const sy=Math.round(h*.055), ey=Math.round(h*.83);
+  const nx=Math.ceil((ex-sx)/step), ny=Math.ceil((ey-sy)/step);
+  const hits=new Uint8Array(nx*ny), rowHits=new Uint16Array(ny);
+  const sample=(x:number,y:number)=>{const i=(Math.min(h-1,y)*w+Math.min(w-1,Math.max(0,x)))*4;return [data[i],data[i+1],data[i+2]];};
+  const median=(a:number[])=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
+  for(let ry=0;ry<ny;ry++){
+    const y=sy+ry*step;
+    // A cover generally starts inside the left padding. Sample the very edge,
+    // plus a nearby vertical neighborhood to survive thin boundary lines.
+    const bgSamples=[sample(1,y),sample(Math.round(w*.006),y),sample(Math.round(w*.011),y),sample(1,Math.max(0,y-step)),sample(1,Math.min(h-1,y+step))];
+    const bg=[0,1,2].map(c=>median(bgSamples.map(px=>px[c])));
+    for(let cx=0;cx<nx;cx++){
+      const px=sample(sx+cx*step,y);
+      if(colorDist(px[0],px[1],px[2],bg[0],bg[1],bg[2])>44){hits[ry*nx+cx]=1;rowHits[ry]++;}
+    }
+  }
+  // Tolerate a narrow colored band inside a cover (e.g. a black spine motif),
+  // but separate navigation bars/rating blocks by their actual blank gaps.
+  const runs=(arr:ArrayLike<number>,threshold:number,maxGap:number)=>{
+    const result:Array<[number,number]>=[];let start=-1,last=-1;
+    for(let i=0;i<arr.length;i++){
+      if(arr[i]>=threshold){if(start<0)start=i;last=i;}
+      else if(start>=0&&i-last>maxGap){result.push([start,last+1]);start=-1;last=-1;}
+    }
+    if(start>=0)result.push([start,last+1]);return result;
+  };
+  let best:{rect:CropRect;score:number}|null=null;
+  for(const [r0,r1] of runs(rowHits,Math.max(4,Math.round(nx*.24)),Math.max(1,Math.round(w*.012/step)))){
+    const hp=(r1-r0)*step;
+    if(hp<w*.13 || hp>w*.78) continue;
+    const colHits=new Uint16Array(nx);
+    for(let y=r0;y<r1;y++) for(let x=0;x<nx;x++) colHits[x]+=hits[y*nx+x];
+    for(const [c0,c1] of runs(colHits,Math.max(3,Math.round((r1-r0)*.28)),Math.max(1,Math.round(w*.015/step)))){
+      const wp=(c1-c0)*step, aspect=wp/hp;
+      if(wp<w*.115||wp>w*.42||aspect<.45||aspect>1.08)continue;
+      const x=(sx+c0*step)/w,y=(sy+r0*step)/h;
+      if(x>.16||y>.62)continue;
+      let count=0;
+      for(let yy=r0;yy<r1;yy++)for(let xx=c0;xx<c1;xx++)count+=hits[yy*nx+xx];
+      const density=count/((r1-r0)*(c1-c0));
+      if(density<.35)continue;
+      const shape=1-Math.min(1,Math.abs(aspect-.69)/.44);
+      const score=density*2+shape+wp/w*2-y*.45-x*.5;
+      if(!best||score>best.score)best={rect:normalizeCropRect({x,y,w:wp/w,h:hp/h}),score};
+    }
+  }
+  return best?{rect:best.rect,confidence:best.score>2.5?'high':'medium',reason:'已按手机全屏截图定位左侧书封，自动排除导航栏和周围背景；请核对小图。'}:null;
+}
 export function suggestCoverRect(
   image: SimpleImageData | null,
   ocrBlocks: OcrBlock[] = []
@@ -112,6 +169,17 @@ export function suggestCoverRect(
   }
 
   const { width, height, data } = image;
+  if (width / height < 0.9) {
+    const portrait = suggestPortraitCover(image);
+    if (portrait) return portrait;
+    // Avoid framing an entire vertical panel or the rating region when unsure.
+    const widthRatio = 0.26;
+    return {
+      rect: normalizeCropRect({ x: 0.04, y: 0.18, w: widthRatio, h: widthRatio * width / height / 0.69 }),
+      confidence: 'low',
+      reason: '未能可靠定位手机书封，给出常见书封大小，请核对预览或点击调整书封。',
+    };
+  }
   const metaLeft = findMetadataColumnLeft(ocrBlocks, width);
   const maxSearchX = Math.floor(width * (metaLeft ? Math.max(0.18, Math.min(0.48, metaLeft - 0.015)) : 0.45));
   const minSearchY = Math.floor(height * 0.06);

@@ -40,6 +40,7 @@ export const CoverCropper: React.FC<CoverCropperProps> = ({
     stageH: number;
   } | null>(null);
   const [showSliders, setShowSliders] = useState(false);
+  const [showEditor, setShowEditor] = useState(() => !window.matchMedia('(max-width: 700px)').matches);
 
   function startDrag(e: React.PointerEvent<HTMLElement>, mode: DragMode) {
     e.preventDefault();
@@ -111,12 +112,15 @@ export const CoverCropper: React.FC<CoverCropperProps> = ({
     <div className="card" style={{ padding: 18 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>截图预览与书封裁切</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>核对自动裁切的书封</div>
           <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }}>
-            仅保存裁切后的小封面图（不保存整张截图）
+            只保存小封面，不保存原图
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setShowEditor(v=>!v)}
+            aria-expanded={showEditor}>{showEditor?'收起裁切':'调整书封'}</button>
+          {showEditor && <>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onResetAuto}>
             <RotateCcw size={13} />
             自动建议
@@ -130,6 +134,7 @@ export const CoverCropper: React.FC<CoverCropperProps> = ({
             <SlidersHorizontal size={13} />
             微调坐标
           </button>
+          </>}
         </div>
       </div>
 
@@ -148,6 +153,7 @@ export const CoverCropper: React.FC<CoverCropperProps> = ({
         </div>
       )}
 
+      <div hidden={!showEditor}>
       <div
         ref={stageRef}
         className="crop-stage"
@@ -266,6 +272,7 @@ export const CoverCropper: React.FC<CoverCropperProps> = ({
         </div>
       )}
 
+      </div>
       <div className="crop-preview-row">
         <div className="crop-preview-thumb">
           {useCover && previewDataUrl ? (
