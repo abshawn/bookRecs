@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { ArrowLeft, Check, Copy, Download, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Check, Copy, Download, Share2, ShieldAlert, X } from 'lucide-react';
 import type { BookRecord, CardPaperStyle, RecipientType } from '../types';
 import { exportCardElementToPng } from '../utils/cardExport';
 import { RecommendCard } from '../components/RecommendCard';
@@ -21,6 +22,27 @@ const PAPER_OPTIONS: Array<{ id: CardPaperStyle; label: string; swatch: string }
   { id: 'ink', label: '墨夜', swatch: '#1D1E1C' },
 ];
 
+function downloadPng(dataUrl: string, filename: string) {
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = dataUrl;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+type SavedPreview = { dataUrl: string; filename: string; file?: File };
+
+function getShareableFile(dataUrl: string, filename: string): File | undefined {
+  if (!navigator.share || !navigator.canShare) return undefined;
+  try {
+    const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), c => c.charCodeAt(0));
+    const file = new File([bytes], filename, { type: 'image/png' });
+    return navigator.canShare({ files: [file] }) ? file : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export const CardPage: React.FC<CardPageProps> = ({
   record,
   onConfirmCoverRights,
@@ -36,6 +58,28 @@ export const CardPage: React.FC<CardPageProps> = ({
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  const [savedPreview, setSavedPreview] = useState<SavedPreview | null>(null);
+  const closePreviewRef = useRef<HTMLButtonElement>(null);
+  const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
+  const onMobile = inWeChat || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    || window.matchMedia('(max-width: 700px) and (pointer: coarse)').matches;
+  useEffect(() => {
+    if (!savedPreview) return;
+    const active = document.activeElement as HTMLElement | null;
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closePreviewRef.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSavedPreview(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = oldOverflow;
+      document.removeEventListener('keydown', onKey);
+      active?.focus({ preventScroll: true });
+    };
+  }, [savedPreview]);
 
   const isLocalCoverUnconfirmed = Boolean(
     record.book.coverUrl?.startsWith('data:') && !record.book.coverRightsConfirmed
@@ -46,11 +90,15 @@ export const CardPage: React.FC<CardPageProps> = ({
     try {
       setExporting(true);
       const dataUrl = await exportCardElementToPng(cardRef.current, { pixelRatio: 2 });
-      const link = document.createElement('a');
-      link.download = `荐书卡-${record.book.title}.png`;
-      link.href = dataUrl;
-      link.click();
-      onToast('已生成高清荐书卡图片');
+      const filename = `荐书卡-${record.book.title}.png`;
+      if (onMobile) {
+        // WeChat can reject download links, but a real image permits the native long-press menu.
+        // Keep the original PNG in memory; never upload a personal recommendation.
+        setSavedPreview({ dataUrl, filename, file: getShareableFile(dataUrl, filename) });
+      } else {
+        downloadPng(dataUrl, filename);
+        onToast('已发起高清图片下载');
+      }
     } catch {
       onToast('导出失败；若封面是外链图片，可能受浏览器跨域限制，可上传本地封面后重试');
     } finally {
@@ -58,6 +106,16 @@ export const CardPage: React.FC<CardPageProps> = ({
     }
   }
 
+  async function handleShareImage() {
+    if (!savedPreview?.file) return;
+    try {
+      await navigator.share({ files: [savedPreview.file] });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        onToast('系统分享不可用，请长按图片保存');
+      }
+    }
+  }
   async function handleCopyText() {
     const lines = [
       `推荐《${record.book.title}》（${record.book.author}${record.book.press ? ` / ${record.book.press}` : ''}）`,
@@ -234,6 +292,30 @@ export const CardPage: React.FC<CardPageProps> = ({
           </button>
         </aside>
       </div>
+      {savedPreview && createPortal(
+        <div role="dialog" aria-modal="true" aria-labelledby="save-image-title"
+          style={{position:'fixed',inset:0,zIndex:1000,background:'var(--bg)',display:'flex',flexDirection:'column',overflow:'hidden'}}>
+          <div style={{padding:'14px 16px',background:'var(--surface)',borderBottom:'1px solid var(--line)',flexShrink:0}}>
+            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
+              <strong id="save-image-title" style={{fontSize:17}}>高清荐书卡</strong>
+              <button type="button" className="btn btn-ghost btn-sm" ref={closePreviewRef} onClick={() => setSavedPreview(null)}>
+                <X size={18} /> 关闭
+              </button>
+            </div>
+            <p style={{fontSize:14,fontWeight:600,margin:'8px 0',color:'var(--pine)'}}>长按下方图片，选择「保存图片」或「保存到相册」</p>
+            {inWeChat && <p style={{fontSize:12,color:'var(--ink-3)'}}>微信内置浏览器不支持网页直接下载，请通过图片菜单保存。</p>}
+            {(savedPreview.file || !inWeChat) && <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
+              {savedPreview.file && <button type="button" className="btn btn-primary btn-sm" onClick={handleShareImage}><Share2 size={15} /> 保存 / 分享</button>}
+              {!inWeChat && <button type="button" className="btn btn-secondary btn-sm" onClick={() => downloadPng(savedPreview.dataUrl, savedPreview.filename)}><Download size={15} /> 下载原图</button>}
+            </div>}
+          </div>
+          <div style={{overflowY:'auto',flex:1,minHeight:0,padding:'16px 12px 32px',overscrollBehavior:'contain'}}>
+            <img src={savedPreview.dataUrl} alt="高清荐书卡长按保存原图"
+              style={{display:'block',width:'100%',maxWidth:600,height:'auto',margin:'0 auto',WebkitTouchCallout:'default',pointerEvents:'auto'}} />
+            <p style={{textAlign:'center',fontSize:12,color:'var(--ink-3)',marginTop:12}}>图片在本机生成，没有上传。</p>
+          </div>
+        </div>, document.body
+      )}
     </div>
   );
 };

@@ -257,7 +257,7 @@ export default function App() {
   function handleExportBackup() {
     try {
       const filename = downloadJsonBackup(records, draft);
-      showToast(`已导出本地备份：${filename}`);
+      showToast(`已发起备份下载：${filename}`);
     } catch {
       showToast('导出备份失败，请重试');
     }

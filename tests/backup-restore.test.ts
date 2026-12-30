@@ -33,6 +33,13 @@ describe('local backup restore',()=>{
     assert.deepEqual(r.records,[current,second]);assert.deepEqual(r.draft,currentDraft);
     assert.equal(previewBackupMerge(p,r.records,r.draft).toImportCount,0);
   });
+  it('keeps separate stories for the same book across years; repeated imports remain idempotent',()=>{
+    const future={...record,id:'r-future',date:'2036-12-30',recipient:'自己' as const,reason:'十年后的新理解'};
+    const p=roundTrip([record,future],draft);
+    const merged=mergeBackupRecords([record],null,previewBackupMerge(p,[record],null));
+    assert.deepEqual(merged.records,[record,future]);
+    assert.equal(previewBackupMerge(p,merged.records,merged.draft).toImportCount,0);
+  });
   it('rejects wrong format, corrupted JSON, forged count and unsafe cover',()=>{
     assert.equal(parseBackupJson('{').ok,false);
     assert.equal(parseBackupJson(JSON.stringify({...buildBackupPayload([record],null),format:'other'})).ok,false);
