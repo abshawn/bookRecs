@@ -1,53 +1,59 @@
 # 荐书 BookRecs
 
-**我来推荐一本书 · Let me recommend a book**
+**把一本好书推荐给具体的人，留下属于你们的读书故事。**
 
-> 积累人与书之间的故事，而不是积累图书数据库。
-
-![License: MIT](https://img.shields.io/badge/License-MIT-A37A32.svg)
+[![在线体验](https://img.shields.io/badge/在线体验-BookRecs-8E3A2E?style=for-the-badge)](https://abshawn.github.io/bookRecs/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-A37A32.svg)](./LICENSE)
 ![React](https://img.shields.io/badge/React-18-1F1E1B.svg)
-![Vite](https://img.shields.io/badge/Vite-6-1F1E1B.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-1F1E1B.svg)
 
----
+**[立即体验 → abshawn.github.io/bookRecs](https://abshawn.github.io/bookRecs/)** · 免费、开源、无需注册，手机和电脑都能使用。
 
-## 为什么做这个工具
+<p align="center">
+  <a href="https://abshawn.github.io/bookRecs/"><img src="./docs/images/recommendation-demo.jpg" alt="BookRecs 荐书卡示例：书封、推荐理由、思考题和二维码" width="360"></a>
+</p>
+<p align="center"><sub>实际网页生成的示例荐书卡（示例文案，并非真实用户档案）。</sub></p>
 
-市面上的读书产品大多太重：社区、打卡、书评区、积分、社交关系链……  
-但有时我们只是想安静地做一件小事：**把一本真正打动自己的书，写下几句心里话，送给某个具体的人，或者发到朋友圈留个念想。**
+## 为什么做 BookRecs
 
-**荐书 BookRecs** 只服务这件事：
+我们读过很多书，但真正值得留下的，可能不是一本书的评分，而是**在某个时间，为什么想把它推荐给某个人**。
 
-- **主角是书、人与真实推荐理由**，不是等级和徽章。书目信息按需识别，不建书目后端。
-- **荣誉是对真实贡献的认可**，不是活跃度奖励。
-- **第一阶段是纯粹的个人工具**：免登录即用，不依赖其他用户，不建立站内社区关系链。
-- **数据留在本地**：现阶段所有记录与草稿都保存在你自己的浏览器中，不上传个人隐私。
+给孩子推荐一本历史书，给朋友推荐一本走出困境的书，或者把一本书送给十年后的自己。同一本书，在人生的不同阶段，推荐理由也可能完全不同。
 
----
+BookRecs 不是 AI 自动荐书，也不试图建立另一个图书数据库。它只做一件事：帮助你把真实的推荐理由变成一张好看的荐书卡，并留在自己的档案里。
 
-## 在线体验
+## 三步完成一次荐书
 
-- Web 版地址：https://abshawn.github.io/bookRecs/
-- 代码仓库：https://github.com/abshawn/bookRecs
+1. **说出你想推荐什么**：例如「我想把《少年中国史》推荐给孩子」。也可以选择自己、父母、朋友或爱人。
+2. **找到一本书，确认书目信息**：打开公开图书详情页，电脑直接粘贴截图，手机选择相册里的全屏截图。中英文 OCR 在浏览器内识别书名、作者、出版社等，并自动建议书封裁切；不准确的字段可以手动更正。
+3. **写下自己的理由**：可加入一个思考题；生成高清荐书卡，选择纸张风格，保存原图或复制文案，分享给真正想推荐的人。
 
----
+## 功能特点
 
-## 核心功能
+| 功能 | 说明 |
+| --- | --- |
+| 📷 本地截图识别 | 无须接入付费书目 API；支持电脑直接粘贴、手机相册导入、书封微调，保留手动录入与 Open Library 检索兜底 |
+| ✍️ 真实荐书 | 由你写推荐理由，可添加思考题；本地规则提供反馈而不阻断有效荐书 |
+| 🎨 高清荐书卡 | 素纸、宣纸暖、墨夜三款气质；提问、荣誉和项目二维码均可开关。电脑下载 PNG，手机提供原图长按保存及受支持的系统分享 |
+| 🗂️ 个人档案 | 每次荐书独立保存，包括日期和推荐对象；可记录具体人物和后续阅读反馈，更正推荐对象后重新生成图片 |
+| 🔄 备份迁移 | JSON 文件导入导出、复制完整备份与粘贴导入；支持的手机可分享文件。按荐书记录 ID 增量合并，重复导入不增加记录，已有内容不覆盖 |
+| 🏅 成长反馈 | 推荐数量、质量与对象覆盖共同决定境界；专业荣誉和事件荣誉分开，卡片默认隐藏荣誉 |
 
-| 模块 | 说明 |
-| :--- | :--- |
-| **场景入口** | 主入口自然语言荐书意图，另有为孩子 / 父母 / 朋友 / 爱人的快捷入口，以及可叠加的「2027 年度荐书」活动标记 |
-| **找书与补全** | 目标导向入口（如「我想把《反向学习》推荐给儿子」）+ 显式打开公开书页（豆瓣读书等）+ **单帧截图 / 粘贴 / 上传** + **浏览器本地中英文 OCR（`tesseract.js` 按需加载）** 与可调书封裁切；保留本地精选 / Open Library 检索与手动/拍照兜底。详见 [AI-native V0.1 说明文档](./docs/AI_NATIVE_V01.md) |
-| **写推荐与草稿** | 推荐理由不设字数门槛、草稿自动保存、换书不丢失已写内容；可选「一个值得思考的问题」 |
-| **两层反馈检查** | 拆开「基本有效性」与「质量反馈」：有效性检查书目、版本、真实文字并同时过滤理由与提问中的推广词；质量反馈只给原文有证据的肯定与可选建议，永不阻断发布（当前为本地规则模拟，预留真实 AI 评审接口） |
-| **三类荣誉体系** | 境界（炼气 → 金丹 → 大乘 → 仙人，同时考察数量、质量与对象覆盖）、专业荣誉、事件荣誉分开判定，全部基于同一条发布记录 |
-| **高清荐书卡与备份** | 素纸 / 宣纸暖 / 墨夜三种纸张气质，提问与荣誉均可开关（荣誉默认隐藏），支持**一键导出高清 PNG 图片**、**复制朋友圈文案**及档案页 **JSON 本地备份导出**。支持选填具体人物和后续阅读反馈，仅在本地档案与备份中保存 |
+**一句话原则：积累人与书之间的故事，而不是积累图书数据。**
 
----
+## 数据与隐私
 
-## 本地运行
+- 免登录。荐书档案、草稿、裁切后的书封和私人故事保存在当前浏览器，BookRecs 不提供个人档案服务器。
+- 截图 OCR 和荐书卡生成均在本机完成；完整截图不写入荐书档案。公开书页及可选书目检索由相应外部服务提供。
+- 手机微信、Chrome 和其他浏览器的本地档案相互独立。换浏览器或设备前，请导出备份；同一手机可复制备份后在目标浏览器粘贴导入。备份包含个人故事与书封，请妥善保管，不要公开发送。
+- 同一本书可以在不同时间、推荐给不同对象，形成多条独立的荐书记录。导入相同记录 ID 时保留本地版本，不会覆盖原有档案或草稿。
+- 封面及书目信息应由使用者核对，并确认具备适当的使用权限；截图识别结果不保证完全准确。
 
-建议 Node.js 24（含单测支持），静态构建使用 Node.js 20+：
+## 开发与部署
+
+前端静态站点：React + TypeScript + Vite · Tesseract.js 本地 OCR · html-to-image 卡片导出 · 浏览器本地存储。线上使用 GitHub Pages 部署。
+
+建议 Node.js 24（含单元测试支持）；静态构建使用 Node.js 20+。
 
 ```bash
 git clone https://github.com/abshawn/bookRecs.git
@@ -56,36 +62,39 @@ npm install
 npm run dev
 ```
 
-构建生产版本：
-
 ```bash
+npm test
 npm run build
 npm run preview
 ```
 
----
+- [AI-native 设计与识别流程](./docs/AI_NATIVE_V01.md)
 
-## 项目路线图
+## 路线图
 
-- [x] **Web MVP**：免登录即用、本地持久化、Open Library 检索 + 手动/拍照兜底、高清荐书卡导出
-- [x] **GitHub Pages 自动部署**：一键上线免费 HTTPS 网页版
-- [x] **AI Native V0.1**：按意图打开现有公开书页，本地 OCR / 封面裁切，不建书目数据库；用户自己写理由
-- [ ] **移动端体验**：先验证手机 Web / 小程序的真实荐书流程，暂不做原生 App
-- [ ] **可选云同步**：按需增加可选登录与跨设备档案同步（不设强制登录墙）
+- [x] Web MVP，真实荐书、草稿及个人档案
+- [x] 本地截图 OCR 和封面裁切
+- [x] 高清图片、可选二维码、手机保存与跨浏览器备份迁移
+- [x] GitHub Pages 自动部署
+- [ ] 持续验证真实手机及微信兼容性，改进识别与交互
+- [ ] 根据真实荐书反馈，探索同一本书的跨年故事时间线
 
----
+暂不做强制登录、集中式书目数据库或复杂的站内社交。
 
-## 关于作者 / 交流
+## 参与改进
 
-如果你也喜欢认真读书、认真荐书，欢迎通过以下方式找到我（*以下信息可在 GitHub 网页直接编辑补充*）：
+如果你认同这个理念，欢迎[试着荐一本书](https://abshawn.github.io/bookRecs/)，再分享你的真实反馈。
 
-- **公众号**：`待补充`
-- **内部读书群**：`待补充（例如：加微信备注「荐书」）`
-- **联系 / 反馈**：欢迎在 [Issues](https://github.com/abshawn/bookRecs/issues) 提建议
+- 遇到识别、导出或移动端问题：[提交 Issue](https://github.com/abshawn/bookRecs/issues/new)（请使用脱敏截图，勿上传私人备份）。
+- 对代码、文档或无障碍体验有改进建议：欢迎提交 PR。
+- 如果它确实对你有帮助，欢迎在 GitHub 点亮 Star，帮助更多认真荐书的人发现它。
 
----
+## English
+
+**BookRecs** is a free, open-source, local-first book recommendation card maker. Select a book and a recipient, write why it matters to you, then export a shareable image. Screenshot OCR, cover cropping and card rendering run in your browser. No account is required, and personal archives can be backed up and merged across browsers.
+
+[Try BookRecs](https://abshawn.github.io/bookRecs/) · [Issues](https://github.com/abshawn/bookRecs/issues)
 
 ## 开源协议
 
-本项目采用 **[MIT License](./LICENSE)**。  
-你可以自由使用、学习、修改和分发本项目代码，只需保留原作者版权声明即可；作者不对软件使用承担额外担保责任。
+[MIT License](./LICENSE) · 欢迎使用、学习、修改及分发，保留原作者版权声明。
