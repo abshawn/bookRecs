@@ -11,6 +11,7 @@ import {
 import { pickCoverColor, STARTER_BOOKS } from './services/bookSearch';
 import type { CapturedScreenshot } from './services/screenCapture';
 import type { ParsedIntent } from './utils/intentParser';
+import { clearSearchResume, loadSearchResume, saveSearchResume } from './utils/searchResume';
 import { downloadJsonBackup, mergeBackupRecords, persistMergedBackup } from './utils/backup';
 import { GITHUB_REPO_URL, Header } from './components/Header';
 import { HomePage } from './pages/HomePage';
@@ -58,17 +59,21 @@ function todayStr(): string {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('home');
-  const [theme, setTheme] = useState<AnnualTheme>(null);
-  const [recipient, setRecipient] = useState<RecipientType | null>(null);
+  const [restoredSearch] = useState(() => {
+    try { return loadSearchResume(localStorage); } catch { return null; }
+  });
+  const [screen, setActiveScreen] = useState<Screen>(restoredSearch ? 'bookSearch' : 'home');
+  const [lookupActive, setLookupActive] = useState(Boolean(restoredSearch));
+  const [theme, setTheme] = useState<AnnualTheme>(restoredSearch?.theme ?? null);
+  const [recipient, setRecipient] = useState<RecipientType | null>(restoredSearch?.recipient ?? null);
   const [book, setBook] = useState<Book | null>(null);
   const [bookVerified, setBookVerified] = useState(true);
   const [fixFrom, setFixFrom] = useState<Screen>('bookSearch');
-  const [reason, setReason] = useState('');
-  const [hasQ, setHasQ] = useState(false);
-  const [question, setQuestion] = useState('');
-  const [intentText, setIntentText] = useState('');
-  const [searchSeed, setSearchSeed] = useState('');
+  const [reason, setReason] = useState(restoredSearch?.reason ?? '');
+  const [hasQ, setHasQ] = useState(restoredSearch?.hasQ ?? false);
+  const [question, setQuestion] = useState(restoredSearch?.question ?? '');
+  const [intentText, setIntentText] = useState(restoredSearch?.intentText ?? '');
+  const [searchSeed, setSearchSeed] = useState(restoredSearch?.query ?? '');
   // Transient screenshot kept strictly in React memory — NEVER written to localStorage
   const [transientShot, setTransientShot] = useState<CapturedScreenshot | null>(null);
 
@@ -87,6 +92,35 @@ export default function App() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2400);
   }, []);
+
+  // Clear only the separate lookup checkpoint on explicit navigation away.
+  function setScreen(next: Screen) {
+    if (next !== 'bookSearch' && next !== 'screenshotOcr') {
+      try { clearSearchResume(localStorage); } catch { /* Storage may be unavailable. */ }
+      setLookupActive(false);
+    }
+    setActiveScreen(next);
+  }
+
+  function persistLookup(query: string): boolean {
+    try {
+      return saveSearchResume(localStorage, { query, recipient, theme, intentText, reason, hasQ, question });
+    } catch {
+      return false;
+    }
+  }
+
+  function handleSearchQueryChange(query: string) {
+    setSearchSeed(query);
+    if (lookupActive) persistLookup(query);
+  }
+
+  function handleExternalSearch(query: string): boolean {
+    setSearchSeed(query);
+    const saved = persistLookup(query);
+    if (saved) setLookupActive(true);
+    return saved;
+  }
 
   // 持久化记录
   useEffect(() => {
@@ -198,11 +232,13 @@ export default function App() {
     setHasQ(draft.hasQ);
     setQuestion(draft.question);
     setIntentText(draft.intentText || '');
+    setSearchSeed(draft.book?.title || '');
     setTransientShot(null);
     setScreen(draft.book ? 'compose' : 'bookSearch');
   }
 
   function handleManualAdd(initialTitle: string) {
+    setSearchSeed(initialTitle);
     const manual: Book = {
       id: `manual-${Date.now()}`,
       title: initialTitle,
@@ -380,7 +416,10 @@ export default function App() {
           <BookSearchPage
             recipient={recipient}
             theme={theme}
-            initialQuery={searchSeed}
+            query={searchSeed}
+            onQueryChange={handleSearchQueryChange}
+            onBeforeExternalSearch={handleExternalSearch}
+            resumeLookup={lookupActive}
             intentText={intentText}
             onScreenshotReady={handleScreenshotReady}
             onManualAdd={handleManualAdd}

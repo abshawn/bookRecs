@@ -25,7 +25,10 @@ import { buildPublicSearchLinks } from '../utils/intentParser';
 interface BookSearchPageProps {
   recipient: RecipientType | null;
   theme: AnnualTheme;
-  initialQuery?: string;
+  query: string;
+  onQueryChange: (query: string) => void;
+  onBeforeExternalSearch: (query: string) => boolean;
+  resumeLookup: boolean;
   intentText?: string;
   onScreenshotReady: (shot: CapturedScreenshot, queryTitle: string) => void;
   onManualAdd: (initialTitle: string) => void;
@@ -36,14 +39,16 @@ interface BookSearchPageProps {
 export const BookSearchPage: React.FC<BookSearchPageProps> = ({
   recipient,
   theme,
-  initialQuery = '',
+  query,
+  onQueryChange,
+  onBeforeExternalSearch,
+  resumeLookup,
   intentText = '',
   onScreenshotReady,
   onManualAdd,
   onBack,
   onToast,
 }) => {
-  const [query, setQuery] = useState(initialQuery);
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [pasteActive, setPasteActive] = useState(false);
@@ -59,12 +64,52 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
   }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLDivElement>(null);
+  const pendingReturn = useRef(false);
+  const [returnedFromSearch, setReturnedFromSearch] = useState(resumeLookup);
   const displayMediaOk = useMemo(() => isDisplayMediaSupported(), []);
   const publicLinks = useMemo(() => buildPublicSearchLinks(query, isMobile), [query, isMobile]);
 
+  // WeChat may recreate the page or restore it from the back-forward cache.
+  // Mount from a saved lookup, or handle an actual return to the existing page.
   useEffect(() => {
-    setQuery(initialQuery);
-  }, [initialQuery]);
+    let frame = 0;
+    function highlightImport() {
+      if (!isMobile) return;
+      setReturnedFromSearch(true);
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        importRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      });
+    }
+    function onReturn() {
+      if (document.visibilityState === 'hidden' || !pendingReturn.current) return;
+      pendingReturn.current = false;
+      highlightImport();
+    }
+    if (returnedFromSearch) highlightImport();
+    window.addEventListener('pageshow', onReturn);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('pageshow', onReturn);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [isMobile, returnedFromSearch]);
+
+  function handleExternalSearch(e: React.MouseEvent<HTMLAnchorElement>) {
+    // Persist synchronously before navigation, not in a React effect.
+    const saved = onBeforeExternalSearch(query);
+    if (!saved && isMobile) {
+      // Avoid a destructive same-tab jump when browser storage is unavailable.
+      e.preventDefault();
+      onToast('暂时无法保存选书进度，请使用手动录入或在另一窗口搜索后导入截图。');
+      return;
+    }
+    if (isMobile) pendingReturn.current = true;
+  }
 
   // Listen for user-initiated Ctrl+V / Cmd+V image paste ONLY while on this page
   useEffect(() => {
@@ -149,7 +194,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
         <input
           className="search-input"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => onQueryChange(e.target.value)}
           placeholder="输入你想找的书名（例如：反向学习、置身事内）"
           aria-label="要查找的书名"
         />
@@ -157,7 +202,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
           <button
             className="btn btn-ghost btn-sm"
             style={{ padding: 4 }}
-            onClick={() => setQuery('')}
+            onClick={() => onQueryChange('')}
             aria-label="清空书名"
           >
             <X size={16} />
@@ -181,7 +226,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
           <div>
             <div style={{ fontSize: 15, fontWeight: 700 }}>方式二 · 搜索并识别截图</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-              先搜索，再点进所需版本的单本详情，确保截图同时包含书名、作者、出版社和书封（如有）。不要截搜索结果列表。
+              先搜索，再点进所需版本的单本详情，确保截图同时包含书名、作者、出版社和书封（如有）。不要截搜索结果列表。{isMobile ? ' 截图后按浏览器返回键，选书进度会自动恢复。' : ''}
             </div>
           </div>
         </div>
@@ -191,8 +236,9 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
             <a
               key={link.id}
               href={link.url}
-              target="_blank"
+              target={isMobile ? '_self' : '_blank'}
               rel="noopener noreferrer"
+              onClick={handleExternalSearch}
               className={`source-link-card ${link.primary ? 'primary' : ''}`}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -208,7 +254,12 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
       </div>
 
       {/* 步骤 B：用户手动触发截图 / 粘贴 / 上传 */}
-      <div className="card" style={{ padding: 22, marginTop: 14 }}>
+      <div ref={importRef} className="card" style={{ padding: 22, marginTop: 14, scrollMarginTop: 90 }}>
+        {returnedFromSearch && isMobile && (
+          <div role="status" className="chip pine" style={{ display: 'block', padding: 12, marginBottom: 12 }}>
+            已恢复你的选书进度。若已截好单本书详情，请直接从相册选择截图；还没截图也可以继续搜索或手动录入。
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <div>
             <div style={{ fontSize: 15, fontWeight: 700 }}>② 导入单本详情截图</div>
