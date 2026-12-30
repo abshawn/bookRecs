@@ -24,7 +24,7 @@ import {
 } from '../services/screenCapture';
 import { suggestCoverRect } from '../utils/coverSuggest';
 import { validateIsbn } from '../utils/isbn';
-import { parseBookMetadataFromOcr, type ParsedBookMetadata } from '../utils/metadataParser';
+import { parseBookMetadataFromOcr, chooseBookTitleFromOcr, SCREENSHOT_REVIEW_MESSAGES, type ParsedBookMetadata } from '../utils/metadataParser';
 import { CoverCropper } from '../components/CoverCropper';
 
 interface ScreenshotOcrPageProps {
@@ -56,6 +56,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
   const [ocrElapsedMs, setOcrElapsedMs] = useState<number | null>(null);
   const [parsed, setParsed] = useState<ParsedBookMetadata | null>(null);
   const [showRawText, setShowRawText] = useState(false);
+  const [reviewIssue, setReviewIssue] = useState<ParsedBookMetadata['reviewIssue']>(undefined);
 
   // Editable book metadata fields
   const [title, setTitle] = useState(initialTitle);
@@ -72,7 +73,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
   const [cropRect, setCropRect] = useState<CropRect>({ x: 0.05, y: 0.14, w: 0.24, h: 0.56 });
   const [suggestionReason, setSuggestionReason] = useState('');
   const [suggestionConfidence, setSuggestionConfidence] = useState<'high' | 'medium' | 'low'>('low');
-  const [useCover, setUseCover] = useState(true);
+  const [useCover, setUseCover] = useState(false);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
   const [previewBytes, setPreviewBytes] = useState(0);
 
@@ -118,24 +119,34 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
       setCropRect(suggestion.rect);
       setSuggestionReason(suggestion.reason);
       setSuggestionConfidence(suggestion.confidence);
+      return suggestion;
     } catch {
       setSuggestionReason('未能自动分析封面区域，请手动拖动框选书封。');
       setSuggestionConfidence('low');
     }
   }, [screenshot.dataUrl]);
 
-  const applyParsedMetadata = useCallback((text: string) => {
+  const applyParsedMetadata = useCallback((text: string, forcedIssue?: ParsedBookMetadata['reviewIssue']) => {
     const meta = parseBookMetadataFromOcr(text, initialTitle);
+    const issue = forcedIssue || meta.reviewIssue;
     setParsed(meta);
+    setReviewIssue(issue);
     setFieldsConfirmed(false);
-    if (meta.title.value) {
-      const normalized=(v:string)=>v.replace(/[\s：:《》]/g,'');
-      if (!initialTitle.trim() || normalized(meta.title.value).includes(normalized(initialTitle)) || normalized(initialTitle).includes(normalized(meta.title.value))) setTitle(meta.title.value);
+    setRightsConfirmed(false);
+    if (issue) {
+      setTitle(initialTitle);
+      setAuthor(''); setPress(''); setYear(''); setIsbn('');
+      setUseCover(false); setPreviewDataUrl(null); setPreviewBytes(0);
+      setSuggestionReason(SCREENSHOT_REVIEW_MESSAGES[issue]);
+      setSuggestionConfidence('low');
+      return false;
     }
+    if (meta.title.value) setTitle(chooseBookTitleFromOcr(initialTitle, meta.title.value));
     if (meta.author.value) setAuthor(meta.author.value);
     if (meta.press.value) setPress(meta.press.value);
     if (meta.year.value) setYear(meta.year.value);
     if (meta.isbn.value) setIsbn(meta.isbn.value);
+    return true;
   }, [initialTitle]);
 
   const runOcr = useCallback(async () => {
@@ -144,6 +155,10 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
     abortRef.current = controller;
 
     setOcrStatus('running');
+    setUseCover(false);
+    setRightsConfirmed(false);
+    setFieldsConfirmed(false);
+    setReviewIssue(undefined);
     setOcrError(null);
     setOcrProgress({ stage: 'loading_engine', message: '准备启动浏览器本地中文 OCR…', progress: 0.04 });
 
@@ -161,9 +176,12 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
       setRawText(res.text);
       setOcrBlocks(res.blocks);
       setOcrElapsedMs(res.elapsedMs);
+      const suggestion = await computeSuggestion(res.blocks);
+      if (controller.signal.aborted) return;
+      const issue = suggestion?.multiple ? 'multiple_results' : res.reviewIssue;
+      const safe = applyParsedMetadata(res.text, issue);
+      setUseCover(safe && Boolean(suggestion && suggestion.confidence !== 'low'));
       setOcrStatus('done');
-      applyParsedMetadata(res.text);
-      await computeSuggestion(res.blocks);
       if (!res.text.trim()) {
         onToastRef.current('未能识别出文字，请手动填写或重新截图');
       }
@@ -182,7 +200,6 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
   // AND automatically start lazy-loaded client-side OCR once per screenshot.
   useEffect(() => {
     analysisCacheRef.current = null;
-    void computeSuggestion([]);
     void runOcr();
     return () => {
       abortRef.current?.abort();
@@ -213,7 +230,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
   const isbnCheck = isbn.trim() ? validateIsbn(isbn) : null;
   const reqOk = Boolean(title.trim() && author.trim() && press.trim());
   const coverReady = !useCover || (Boolean(previewDataUrl) && rightsConfirmed);
-  const canConfirm = reqOk && fieldsConfirmed && coverReady;
+  const canConfirm = ocrStatus !== 'running' && reqOk && fieldsConfirmed && coverReady && (!reviewIssue || !useCover);
 
   async function handleConfirm() {
     if (!reqOk) {
@@ -224,6 +241,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
       onToast('请勾选确认书目信息已核对无误');
       return;
     }
+    if (reviewIssue && useCover) { onToast('请换为单本书详情截图后再使用书封'); return; }
     if (useCover && !rightsConfirmed) {
       onToast('使用裁切封面需勾选版权用途确认，或选择「不截取封面」');
       return;
@@ -294,7 +312,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
 
       <h1 className="page-title">确认书籍信息与封面</h1>
       <p className="page-desc">
-        自动识别填入下方书目信息，并自动裁切书封。只需核对，必要时调整。完整截图仅在本机内存处理。
+        自动识别单本详情的可见信息并建议书封裁切，请务必核对书名、作者、出版社和封面是否为同一本、同一版本。完整截图仅在本机处理。
       </p>
 
       {/* OCR 状态栏 */}
@@ -304,8 +322,8 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
           padding: '14px 18px',
           marginTop: 18,
           marginBottom: 18,
-          background: ocrStatus === 'error' ? 'var(--amber-bg)' : 'var(--surface)',
-          borderColor: ocrStatus === 'error' ? 'var(--amber-line)' : 'var(--line)',
+          background: ocrStatus === 'error' || reviewIssue ? 'var(--amber-bg)' : 'var(--surface)',
+          borderColor: ocrStatus === 'error' || reviewIssue ? 'var(--amber-line)' : 'var(--line)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -313,10 +331,10 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
             {ocrStatus === 'running' && (
               <Loader2 size={18} color="var(--ink)" style={{ animation: 'spin 0.8s linear infinite', flexShrink: 0 }} />
             )}
-            {ocrStatus === 'done' && (
+            {ocrStatus === 'done' && !reviewIssue && (
               <CheckCircle2 size={18} color="var(--pine)" style={{ flexShrink: 0 }} />
             )}
-            {ocrStatus === 'error' && (
+            {(ocrStatus === 'error' || reviewIssue) && (
               <AlertCircle size={18} color="var(--amber)" style={{ flexShrink: 0 }} />
             )}
             {ocrStatus === 'idle' && (
@@ -325,13 +343,15 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
             <div>
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>
                 {ocrStatus === 'running' && (ocrProgress?.message || '正在本地识别…')}
-                {ocrStatus === 'done' && `本地识别完成${ocrElapsedMs ? `（${(ocrElapsedMs / 1000).toFixed(1)} 秒）` : ''}，请人工核对字段`}
+                {ocrStatus === 'done' && reviewIssue && '未确认单本图书 · 已停止自动填写和裁切'}
+                {ocrStatus === 'done' && !reviewIssue && `本地识别完成${ocrElapsedMs ? `（${(ocrElapsedMs / 1000).toFixed(1)} 秒）` : ''}，请人工核对字段`}
                 {ocrStatus === 'error' && 'OCR 未能完成，可直接手动填写以下字段'}
                 {ocrStatus === 'idle' && '已暂停自动识别，你可以重新识别或直接手动填写'}
               </div>
               {ocrStatus === 'error' && ocrError && (
                 <div style={{ fontSize: 12, color: 'var(--amber)', marginTop: 3 }}>{ocrError}</div>
               )}
+              {reviewIssue && <div role="alert" style={{ fontSize: 12, color: 'var(--amber)', marginTop: 4 }}>{SCREENSHOT_REVIEW_MESSAGES[reviewIssue]}</div>}
               {ocrStatus === 'running' && (
                 <div className="ocr-progress-track" aria-hidden="true">
                   <div
@@ -340,7 +360,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
                   />
                 </div>
               )}
-              {ocrStatus === 'done' && parsed?.warnings && parsed.warnings.length > 0 && (
+              {ocrStatus === 'done' && !reviewIssue && parsed?.warnings && parsed.warnings.length > 0 && (
                 <div style={{ fontSize: 12, color: 'var(--amber)', marginTop: 3 }}>
                   提示：{parsed.warnings[0]}
                 </div>
@@ -399,8 +419,8 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
                 className="btn btn-secondary btn-sm"
                 style={{ marginTop: 6 }}
                 onClick={() => {
-                  applyParsedMetadata(rawText);
-                  onToast('已按当前原文重新提取字段');
+                  const safe = applyParsedMetadata(rawText, reviewIssue);
+                  onToast(safe ? '已按当前原文重新提取字段' : '仍需换单本详情截图，或手动补齐书目');
                 }}
               >
                 按原文重新提取字段
@@ -412,7 +432,14 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
 
       {/* 主体两栏：左裁切 / 右核对 */}
       <div className="ocr-layout">
-        <CoverCropper
+        {reviewIssue ? (
+          <div className="card" style={{ padding: 22, background: 'var(--amber-bg)' }}>
+            <div style={{ fontWeight: 700, marginBottom: 8 }}>暂不截取封面</div>
+            <p style={{ fontSize: 13, lineHeight: 1.6 }}>{SCREENSHOT_REVIEW_MESSAGES[reviewIssue]}</p>
+            <button type="button" className="btn btn-secondary" onClick={onRetake}>换成单本详情截图</button>
+            <p style={{ fontSize: 12, marginTop: 10 }}>也可手动填写下面的书目信息，使用文字排版封面继续。</p>
+          </div>
+        ) : <CoverCropper
           imageUrl={screenshot.dataUrl}
           rect={cropRect}
           suggestionReason={suggestionReason}
@@ -423,10 +450,11 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
           previewBytes={previewBytes}
           useCover={useCover}
           onToggleUseCover={(val) => {
+            if (ocrStatus === 'running') return;
             setUseCover(val);
             if (!val) setRightsConfirmed(false);
           }}
-        />
+        />}
 
         <div className="card" style={{ padding: 22 }}>
           <div style={{ fontSize: 14.5, fontWeight: 700, marginBottom: 4 }}>核对书籍信息</div>
@@ -437,7 +465,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
           <div className="field" style={{ marginBottom: 14 }}>
             <label className="field-label">
               书名 <span className="field-req">*</span>
-              {renderFieldHint(parsed?.title)}
+              {renderFieldHint(reviewIssue ? undefined : parsed?.title)}
             </label>
             <input
               className="input"

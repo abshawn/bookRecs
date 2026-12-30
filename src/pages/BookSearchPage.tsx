@@ -2,8 +2,6 @@ import { themeLabel } from '../config/activities';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronDown,
-  ChevronUp,
   ClipboardPaste,
   ExternalLink,
   ImagePlus,
@@ -14,8 +12,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { AnnualTheme, Book, RecipientType } from '../types';
-import { searchBooks, STARTER_BOOKS } from '../services/bookSearch';
+import type { AnnualTheme, RecipientType } from '../types';
 import {
   captureSingleScreenFrame,
   extractPastedImage,
@@ -24,14 +21,12 @@ import {
   type CapturedScreenshot,
 } from '../services/screenCapture';
 import { buildPublicSearchLinks } from '../utils/intentParser';
-import { BookCover } from '../components/BookCover';
 
 interface BookSearchPageProps {
   recipient: RecipientType | null;
   theme: AnnualTheme;
   initialQuery?: string;
   intentText?: string;
-  onPickBook: (book: Book) => void;
   onScreenshotReady: (shot: CapturedScreenshot, queryTitle: string) => void;
   onManualAdd: (initialTitle: string) => void;
   onBack: () => void;
@@ -43,18 +38,12 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
   theme,
   initialQuery = '',
   intentText = '',
-  onPickBook,
   onScreenshotReady,
   onManualAdd,
   onBack,
   onToast,
 }) => {
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<Book[]>(STARTER_BOOKS);
-  const [loading, setLoading] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [apiStatus, setApiStatus] = useState<'idle' | 'ok' | 'empty' | 'error'>('idle');
-  const [showFallbackSearch, setShowFallbackSearch] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [pasteActive, setPasteActive] = useState(false);
@@ -71,7 +60,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const displayMediaOk = useMemo(() => isDisplayMediaSupported(), []);
-  const publicLinks = useMemo(() => buildPublicSearchLinks(query), [query]);
+  const publicLinks = useMemo(() => buildPublicSearchLinks(query, isMobile), [query, isMobile]);
 
   useEffect(() => {
     setQuery(initialQuery);
@@ -102,36 +91,6 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [onScreenshotReady, onToast, query]);
-
-  // Optional fallback search (local starter + Open Library) only when expanded
-  useEffect(() => {
-    if (!showFallbackSearch) return;
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setResults(STARTER_BOOKS);
-      setLoading(false);
-      setNotice(null);
-      setApiStatus('idle');
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setNotice(null);
-      const res = await searchBooks(trimmed, controller.signal);
-      if (controller.signal.aborted) return;
-      setResults(res.books);
-      setApiStatus(res.apiStatus);
-      setNotice(res.message || null);
-      setLoading(false);
-    }, 380);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, showFallbackSearch]);
 
   async function handleCaptureScreen() {
     setCaptureError(null);
@@ -181,7 +140,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
 
       <h1 className="page-title">找到并确认你想推荐的书</h1>
       <p className="page-desc">
-        找到书籍详情页，截图后回到这里即可。我们在你的设备上自动识别书目信息和封面，不用手动抄写。
+        手动录入，或从豆瓣读书、微信读书找到单本图书的详情页，再导入截图。在本机自动识别可见的书目信息和封面。
       </p>
 
       {/* 目标书名输入框 */}
@@ -206,23 +165,25 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
         )}
       </div>
 
-      {/* 步骤 A：显式打开公开书页 */}
+      <div className="card" style={{ padding: 18, marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>方式一 · 手动录入</div>
+          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>直接填写书名、作者、出版社，可上传书封。</div>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onManualAdd(query.trim())}>
+          <Plus size={14} /> 手动录入
+        </button>
+      </div>
+
+      {/* 方式二：显式打开国内公开书页 */}
       <div className="card" style={{ padding: 22, marginTop: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>① 打开公开页面，找到这本书</div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>方式二 · 搜索并识别截图</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-              点击搜索，打开正确的书籍详情页，然后截取整个页面（不必先裁剪）。
+              先搜索，再点进所需版本的单本详情，确保截图同时包含书名、作者、出版社和书封（如有）。不要截搜索结果列表。
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => onManualAdd(query.trim())}
-          >
-            <Plus size={14} />
-            跳过搜索，直接手填
-          </button>
         </div>
 
         <div className="source-links-grid">
@@ -250,9 +211,9 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
       <div className="card" style={{ padding: 22, marginTop: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>② 导入书页截图，本地识别书目与封面</div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>② 导入单本详情截图</div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-              {isMobile ? '手机：在书页按系统截图键，回这里选择相册中的截图。' : '电脑：在书页截图到剪贴板，回这里直接按 Ctrl+V / ⌘+V，无需保存文件。'}
+              {isMobile ? '手机：在单本详情页按系统截图键，回这里选择相册中的截图。' : '电脑：在单本详情页截图到剪贴板，回这里直接按 Ctrl+V / ⌘+V，无需保存文件。'}
             </div>
           </div>
           <span className="chip pine">
@@ -275,7 +236,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
           </button>
         )}
         <div style={{fontSize:12.5,color:'var(--ink-3)',marginTop:8,lineHeight:1.6}}>
-          {isMobile ? '支持手机全屏截图 PNG / JPG，不需要手动裁书封。' : '截图后回到本页，直接按快捷键；无需先点按钮。'}
+          {isMobile ? '支持单本详情的手机全屏截图 PNG / JPG；请勿截多本书的搜索列表。' : '截图后回到本页，直接按快捷键；无需先点按钮。请勿截多本书的搜索列表。'}
         </div>
         <details style={{marginTop:12}}>
           <summary style={{cursor:'pointer',fontSize:13,color:'var(--ink-2)'}}>其他导入方式</summary>
@@ -320,84 +281,6 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
         )}
       </div>
 
-      {/* 步骤 C：可选回退 — 本地精选与 Open Library */}
-      <div className="card" style={{ padding: 18, marginTop: 14 }}>
-        <button
-          type="button"
-          className="fallback-toggle-btn"
-          onClick={() => setShowFallbackSearch((v) => !v)}
-          aria-expanded={showFallbackSearch}
-        >
-          <span>
-            <strong style={{ fontSize: 14 }}>可选回退：从本地精选 / Open Library 中选取</strong>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }}>
-              如果你要找的是常见经典书，或当前不便截图，也可以展开这里直接选书。
-            </span>
-          </span>
-          {showFallbackSearch ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-        </button>
-
-        {showFallbackSearch && (
-          <div style={{ marginTop: 14 }}>
-            <div className="section-label">
-              <span>
-                {query.trim()
-                  ? loading
-                    ? '正在检索书目…'
-                    : `匹配结果（${results.length}）`
-                  : '常用精选好书'}
-              </span>
-              {loading && (
-                <Loader2 size={15} color="#848075" style={{ animation: 'spin 0.8s linear infinite' }} />
-              )}
-            </div>
-
-            {notice && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  marginBottom: 12,
-                  borderRadius: 8,
-                  background: 'var(--amber-bg)',
-                  border: '1px solid var(--amber-line)',
-                  fontSize: 13,
-                  color: 'var(--amber)',
-                }}
-              >
-                {notice}
-              </div>
-            )}
-
-            {results.length > 0 ? (
-              <div className="book-list">
-                {results.map((b) => (
-                  <button key={b.id} className="book-item" onClick={() => onPickBook(b)}>
-                    <BookCover book={b} width={56} height={78} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                        <div style={{ fontFamily: 'var(--serif)', fontSize: 15.5, fontWeight: 700, color: 'var(--ink)' }}>
-                          {b.title}
-                        </div>
-                        <span className={`chip ${b.complete ? 'pine' : 'amber'}`} style={{ fontSize: 11, flexShrink: 0 }}>
-                          {b.complete ? '即选即写' : '先补信息'}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 4 }}>
-                        {b.author || '作者待补充'}
-                        {b.press ? ` · ${b.press}` : ' · 出版社待补充'}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ) : !loading && apiStatus !== 'idle' ? (
-              <div style={{ padding: '20px 12px', textAlign: 'center', fontSize: 13.5, color: 'var(--ink-2)' }}>
-                暂未在本地精选或 Open Library 找到《{query.trim()}》，建议用上方豆瓣链接 + 截图识别，或直接手动填写。
-              </div>
-            ) : null}
-          </div>
-        )}
-      </div>
     </div>
   );
 };

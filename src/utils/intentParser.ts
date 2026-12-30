@@ -201,34 +201,31 @@ export function parseRecommendationIntent(input: string): ParsedIntent {
 /**
  * Standard public Douban book search link (opened explicitly by user gesture).
  */
-export function buildDoubanSearchUrl(title: string): string {
+export function buildDoubanSearchUrl(title: string, mobile = false): string {
   const q = (title || '').trim();
   if (!q) return 'https://book.douban.com/';
-  return `https://book.douban.com/subject_search?search_text=${encodeURIComponent(q)}`;
+  const encoded = encodeURIComponent(q);
+  return mobile
+    ? `https://m.douban.com/search/?query=${encoded}&type=book`
+    : `https://search.douban.com/book/subject_search?search_text=${encoded}&cat=1001`;
 }
 
-export function buildPublicSearchLinks(title: string): PublicBookSearchLink[] {
+export function buildPublicSearchLinks(title: string, mobile = false): PublicBookSearchLink[] {
   const q = (title || '').trim();
   const encoded = encodeURIComponent(q);
   return [
     {
       id: 'douban',
       label: '豆瓣读书',
-      url: q ? `https://book.douban.com/subject_search?search_text=${encoded}` : 'https://book.douban.com/',
-      hint: '常用中文书目与版次信息（需手动点击打开）',
+      url: buildDoubanSearchUrl(q, mobile),
+      hint: '首选：核对纸书作者、出版社、版次；点进单本详情。',
       primary: true,
     },
     {
       id: 'weread',
       label: '微信读书',
       url: q ? `https://weread.qq.com/web/search/books?keyword=${encoded}` : 'https://weread.qq.com/',
-      hint: '电子书与出版信息补充',
-    },
-    {
-      id: 'openlibrary',
-      label: 'Open Library',
-      url: q ? `https://openlibrary.org/search?q=${encoded}` : 'https://openlibrary.org/',
-      hint: '英文与国际 ISBN 公共书目',
+      hint: '备选：核对电子书版本；点进单本详情，出版社不显示时打开版权信息或手填。',
     },
   ];
 }

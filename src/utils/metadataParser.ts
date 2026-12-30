@@ -17,12 +17,57 @@ export interface ParsedBookMetadata {
   isbnValidation: IsbnValidationResult | null;
   warnings: string[];
   rawLineCount: number;
+  reviewIssue?: 'multiple_results' | 'title_mismatch';
 }
+
+export const SCREENSHOT_REVIEW_MESSAGES = {
+  multiple_results: '疑似多本书的搜索结果列表：不会自动填写书目或裁切书封。请打开所需版本的单本详情页再截图，或手动录入。',
+  title_mismatch: '截图书名与输入书名不一致：不会自动填写其他书目信息或裁切封面。请换正确的详情截图，或手动录入。',
+} as const;
 
 const EMPTY_FIELD: ExtractedField = { value: '', confidence: 'none', evidence: '' };
 
 const UI_NOISE_RE =
-  /^(?:豆瓣读书|豆瓣|登录|注册|下载豆瓣|下载APP|搜索|书影音|小组|同城|豆品|想读|在读|读过|评价|短评|书评|豆瓣评分|目录|作者简介|内容简介|版权信息|原书名|译者|装帧|定价|页数|丛书|统一书号|加入购书单|写书评|写笔记|分享到|推荐|更多|首页|排行|分类|浏览发现|书名|书店|扫码|点击|https?:\/\/)/i;
+  /^(?:豆瓣读书|豆瓣|微信读书|微信阅读|立即阅读|免费试读|加入书架|加入书单|登录|注册|下载豆瓣|下载APP|搜索|书影音|小组|同城|豆品|想读|在读|读过|评价|短评|书评|豆瓣评分|目录|作者简介|内容简介|版权信息|原书名|译者|装帧|定价|页数|丛书|统一书号|加入购书单|写书评|写笔记|分享到|推荐|更多|首页|排行|分类|浏览发现|书名|书店|扫码|点击|https?:\/\/)/i;
+
+/** Look for independent signals of multiple titles/editions, not a navigation search button. */
+export function isLikelyBookResultsText(rawText: string): boolean {
+  const text = (rawText || '').replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, '$1');
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const top = lines.slice(0, 15).join('\n');
+  if (/搜索结果|全部结果|相关搜索结果|检索结果|搜索到\s*\d+\s*(?:本|条)|共\s*\d+\s*(?:本书|本图书|条结果)/.test(top)) return true;
+  const authorLabels = text.match(/(?:^|\n)\s*(?:作\s*者|Author)(?:\s*[:：]|\s*$)/gim) || [];
+  const publisherLabels = text.match(/(?:^|\n)\s*(?:出\s*版\s*社|Publisher)(?:\s*[:：]|\s*$)/gim) || [];
+  if (authorLabels.length >= 2 || publisherLabels.length >= 2) return true;
+  const slashBylines = lines.filter(line => /[/／|｜].*(?:出版社|出版公司|印书馆|出版集团).*(?:[/／|｜]|\d{4})/.test(line));
+  if (slashBylines.length >= 2) return true;
+  return new Set(extractIsbnCandidates(text).filter(c => validateIsbn(c).valid).map(c => validateIsbn(c).normalized)).size >= 2;
+}
+
+function blockedMetadata(issue: NonNullable<ParsedBookMetadata['reviewIssue']>, rawLineCount: number): ParsedBookMetadata {
+  return {
+    title: { ...EMPTY_FIELD }, author: { ...EMPTY_FIELD }, press: { ...EMPTY_FIELD },
+    year: { ...EMPTY_FIELD }, isbn: { ...EMPTY_FIELD }, isbnValidation: null,
+    warnings: [SCREENSHOT_REVIEW_MESSAGES[issue]], rawLineCount, reviewIssue: issue,
+  };
+}
+
+export function normalizeBookIdentity(value: string): string {
+  return value.normalize('NFKC').replace(/[\s：:《》·•，,。；;‘’“”"'!！?？—–\-()（）]/g, '').toLowerCase();
+}
+
+/** Preserve the user's exact title when OCR adds extraneous prefix text or truncates it.
+ * A true subtitle/edition may extend a matched title after an explicit separator. */
+export function chooseBookTitleFromOcr(bookHint: string, observed: string): string {
+  const hint = bookHint.trim();
+  const actual = observed.trim();
+  if (!hint) return actual;
+  const clean = (v: string) => v.normalize('NFKC').replace(/[\s《》]/g, '');
+  const h = clean(hint), a = clean(actual);
+  if (normalizeBookIdentity(actual) === normalizeBookIdentity(hint)) return actual;
+  if (a.startsWith(h) && /^[:（(【\[·—\-]/.test(a.slice(h.length))) return actual;
+  return hint;
+}
 
 const TRAILING_NOISE_RE =
   /\s*(?:想读|在读|读过|豆瓣评分|评价|短评|加入购书单|下载|登录|注册).*$/;
@@ -134,6 +179,8 @@ export function parseBookMetadataFromOcr(rawText: string, bookHint = ''): Parsed
       rawLineCount: 0,
     };
   }
+
+  if (isLikelyBookResultsText(normalizedRaw)) return blockedMetadata('multiple_results', lines.length);
 
   // Mobile detail pages often omit labels: “刘澜 / 机械工业出版社 / 2025-3出版”.
   // Only infer the author when a real publisher segment establishes the structure.
@@ -291,6 +338,11 @@ export function parseBookMetadataFromOcr(rawText: string, bookHint = ''): Parsed
     }
   }
 
+  const hintIdentity = normalizeBookIdentity(bookHint);
+  const titleIdentity = normalizeBookIdentity(title.value);
+  if (hintIdentity && titleIdentity && !titleIdentity.includes(hintIdentity) && !hintIdentity.includes(titleIdentity)) {
+    return blockedMetadata('title_mismatch', lines.length);
+  }
   if (!title.value) warnings.push('未能自动识别书名，请手动填写。');
   if (!author.value) warnings.push('未能自动识别作者，请手动填写。');
   if (!press.value) warnings.push('未能自动识别出版社，请手动填写。');

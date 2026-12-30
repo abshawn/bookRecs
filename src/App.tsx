@@ -202,18 +202,6 @@ export default function App() {
     setScreen(draft.book ? 'compose' : 'bookSearch');
   }
 
-  function handlePickBook(picked: Book) {
-    setBook(picked);
-    if (picked.complete) {
-      setBookVerified(true);
-      setScreen('compose');
-    } else {
-      setBookVerified(false);
-      setFixFrom('bookSearch');
-      setScreen('bookFix');
-    }
-  }
-
   function handleManualAdd(initialTitle: string) {
     const manual: Book = {
       id: `manual-${Date.now()}`,
@@ -394,7 +382,6 @@ export default function App() {
             theme={theme}
             initialQuery={searchSeed}
             intentText={intentText}
-            onPickBook={handlePickBook}
             onScreenshotReady={handleScreenshotReady}
             onManualAdd={handleManualAdd}
             onBack={() => setScreen(intentText ? 'home' : 'recipient')}

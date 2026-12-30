@@ -4,6 +4,7 @@ export interface CoverSuggestion {
   rect: CropRect;
   confidence: 'high' | 'medium' | 'low';
   reason: string;
+  multiple?: boolean;
 }
 
 export interface SimpleImageData {
@@ -103,8 +104,9 @@ function findMetadataColumnLeft(ocrBlocks: OcrBlock[], imgWidth: number): number
  */
 export function suggestPortraitCover(image: SimpleImageData): CoverSuggestion | null {
   const {width:w,height:h,data}=image;
-  if(w/h>0.9 || w<80 || h<120) return null;
-  const step=Math.max(1,Math.floor(w/240));
+  if(w<80 || h<120) return null;
+  const portrait=w/h<.9, reference=Math.min(w,h);
+  const step=Math.max(1,Math.floor(reference/240));
   const sx=Math.round(w*.015), ex=Math.round(w*.43);
   const sy=Math.round(h*.055), ey=Math.round(h*.83);
   const nx=Math.ceil((ex-sx)/step), ny=Math.ceil((ey-sy)/step);
@@ -133,25 +135,38 @@ export function suggestPortraitCover(image: SimpleImageData): CoverSuggestion | 
     if(start>=0)result.push([start,last+1]);return result;
   };
   let best:{rect:CropRect;score:number}|null=null;
-  for(const [r0,r1] of runs(rowHits,Math.max(4,Math.round(nx*.24)),Math.max(1,Math.round(w*.012/step)))){
+  const candidates: Array<{rect:CropRect;score:number}> = [];
+  for(const [r0,r1] of runs(rowHits,Math.max(4,Math.round(portrait?nx*.24:reference*.115/step)),Math.max(1,Math.round(reference*.012/step)))){
     const hp=(r1-r0)*step;
-    if(hp<w*.13 || hp>w*.78) continue;
+    if(hp<reference*.13 || hp>reference*.78) continue;
     const colHits=new Uint16Array(nx);
     for(let y=r0;y<r1;y++) for(let x=0;x<nx;x++) colHits[x]+=hits[y*nx+x];
     for(const [c0,c1] of runs(colHits,Math.max(3,Math.round((r1-r0)*.28)),Math.max(1,Math.round(w*.015/step)))){
       const wp=(c1-c0)*step, aspect=wp/hp;
-      if(wp<w*.115||wp>w*.42||aspect<.45||aspect>1.08)continue;
+      if(wp<reference*.115||wp>reference*.42||aspect<.45||aspect>1.08)continue;
       const x=(sx+c0*step)/w,y=(sy+r0*step)/h;
-      if(x>.16||y>.62)continue;
+      if(x>(portrait?.16:.31)||y>.67)continue;
       let count=0;
       for(let yy=r0;yy<r1;yy++)for(let xx=c0;xx<c1;xx++)count+=hits[yy*nx+xx];
       const density=count/((r1-r0)*(c1-c0));
       if(density<.35)continue;
       const shape=1-Math.min(1,Math.abs(aspect-.69)/.44);
       const score=density*2+shape+wp/w*2-y*.45-x*.5;
-      if(!best||score>best.score)best={rect:normalizeCropRect({x,y,w:wp/w,h:hp/h}),score};
+      const candidate={rect:normalizeCropRect({x,y,w:wp/w,h:hp/h}),score};
+      candidates.push(candidate);
+      if(!best||score>best.score)best=candidate;
     }
   }
+  // Two comparable vertically stacked covers at the same left edge are a search list.
+  // Do not combine them into one crop, even when the OCR happens to contain the query.
+  const repeated=candidates.some((a,i)=>candidates.some((b,j)=>{
+    if(i===j)return false;
+    const A=a.rect,B=b.rect;
+    const similar=(x:number,y:number)=>Math.min(x,y)/Math.max(x,y)>=.67;
+    return Math.abs(A.x-B.x)<.04 && similar(A.w,B.w) && similar(A.h,B.h) && Math.min(A.w/A.h,B.w/B.h)/Math.max(A.w/A.h,B.w/B.h)>.83
+      && (A.y+A.h+.003<B.y || B.y+B.h+.003<A.y);
+  }));
+  if(repeated&&best) return {rect:best.rect,confidence:'low',multiple:true,reason:'检测到多本相似排列的书封，疑似搜索结果列表，不能自动裁切。'};
   return best?{rect:best.rect,confidence:best.score>2.5?'high':'medium',reason:'已按手机全屏截图定位左侧书封，自动排除导航栏和周围背景；请核对小图。'}:null;
 }
 export function suggestCoverRect(
@@ -169,8 +184,9 @@ export function suggestCoverRect(
   }
 
   const { width, height, data } = image;
+  const portrait = suggestPortraitCover(image);
+  if (portrait?.multiple) return portrait;
   if (width / height < 0.9) {
-    const portrait = suggestPortraitCover(image);
     if (portrait) return portrait;
     // Avoid framing an entire vertical panel or the rating region when unsure.
     const widthRatio = 0.26;

@@ -1,6 +1,6 @@
 import type { CropRect, OcrBlock } from '../types';
 import { suggestCoverRect } from '../utils/coverSuggest';
-import { parseBookMetadataFromOcr } from '../utils/metadataParser';
+import { isLikelyBookResultsText, parseBookMetadataFromOcr, type ParsedBookMetadata } from '../utils/metadataParser';
 
 export interface OcrProgress {
   stage: 'loading_engine' | 'loading_model' | 'initializing' | 'recognizing' | 'done';
@@ -14,6 +14,7 @@ export interface OcrResult {
   confidence: number;
   elapsedMs: number;
   engine: 'tesseract.js';
+  reviewIssue?: ParsedBookMetadata['reviewIssue'];
 }
 
 export interface CompressedCoverResult {
@@ -68,6 +69,7 @@ function preparedCanvas(img: HTMLImageElement, mode: 'column' | 'full' | 'portra
   const portrait = ow / oh < .9;
   let x = 0, y = 0, w = ow, h = oh;
   let cropped = false;
+  let multiple = false;
   if (mode !== 'full') {
     const probe = document.createElement('canvas');
     probe.width = Math.min(ow, 520);
@@ -76,7 +78,9 @@ function preparedCanvas(img: HTMLImageElement, mode: 'column' | 'full' | 'portra
     ctx.drawImage(img, 0, 0, probe.width, probe.height);
     const suggestion = suggestCoverRect(ctx.getImageData(0, 0, probe.width, probe.height), []);
     const r = suggestion.rect;
-    if (portrait && suggestion.confidence !== 'low') {
+    multiple = Boolean(suggestion.multiple);
+    if (multiple) { /* Use full screenshot to inspect results-list text. */ }
+    else if (portrait && suggestion.confidence !== 'low') {
       x = Math.round((r.x + r.w + .012) * ow);
       y = Math.round(Math.max(0, r.y - .024) * oh);
       w = Math.max(1, Math.round(ow * .985) - x);
@@ -128,7 +132,7 @@ function preparedCanvas(img: HTMLImageElement, mode: 'column' | 'full' | 'portra
     }
     ctx.putImageData(pixels,0,0);
   }
-  return {canvas,x,y,scaleX:canvas.width/w,scaleY:canvas.height/h,cropped};
+  return {canvas,x,y,scaleX:canvas.width/w,scaleY:canvas.height/h,cropped,multiple};
 }
 /** Real browser OCR. All model/worker requests are same-origin; screenshots stay inside this device. */
 export async function recognizeScreenshotText(
@@ -170,13 +174,16 @@ export async function recognizeScreenshotText(
         x0:b.bbox.x0/prep.scaleX+prep.x,y0:b.bbox.y0/prep.scaleY+prep.y,
         x1:b.bbox.x1/prep.scaleX+prep.x,y1:b.bbox.y1/prep.scaleY+prep.y
       }}));
-      return {text:(data.text||'').trim(),blocks,confidence:Math.round(data.confidence||0),cropped:prep.cropped};
+      return {text:(data.text||'').trim(),blocks,confidence:Math.round(data.confidence||0),cropped:prep.cropped,multiple:prep.multiple};
     }
     const portrait=img.naturalWidth/img.naturalHeight<.9;
     let result=await attempt('column');
+    const visuallyMultiple = result.multiple;
+    let textMultiple = isLikelyBookResultsText(result.text);
     const normalize=(v:string)=>v.replace(/[\s：:《》·]/g,'');
     const quality=(text:string)=>{
       const m=parseBookMetadataFromOcr(text,opts?.bookHint);
+      if(m.reviewIssue) return { score: -100, essential: false, validIsbn: false };
       const hint=normalize(opts?.bookHint||'');
       const title=normalize(m.title.value);
       const titleFits=title&&(!hint||title.includes(hint)||hint.includes(title));
@@ -184,19 +191,23 @@ export async function recognizeScreenshotText(
         essential:Boolean(titleFits&&m.author.value&&m.press.value),validIsbn:Boolean(m.isbnValidation?.valid)};
     };
     const consider=(alt:typeof result)=>{
+      textMultiple ||= isLikelyBookResultsText(alt.text);
       const a=quality(alt.text),b=quality(result.text);
       if(a.score>b.score || (a.score===b.score&&alt.confidence>result.confidence+8))result=alt;
     };
-    if(portrait && !quality(result.text).essential && !expired) {
+    if(portrait && !visuallyMultiple && !textMultiple && !quality(result.text).essential && !expired) {
       // Retry a tighter detail band with a different segmentation mode only if essential fields are missing.
       progress?.({stage:'recognizing',message:'正在尝试增强手机书目文字…',progress:.55});
       consider(await attempt('portrait-band'));
     }
-    if(result.cropped&&!expired&&(!quality(result.text).essential||(!portrait&&!quality(result.text).validIsbn))) {
+    // Crops may hide the query/list header. Independently verify the full screenshot before autofilling.
+    if(result.cropped&&!expired&&!visuallyMultiple&&!textMultiple) {
       progress?.({stage:'recognizing',message:'正在补充识别截图其他区域…',progress:.75});
       consider(await attempt('full'));
-    }    progress?.({stage:'done',message:'识别完成，请核对以下字段。',progress:1});
-    return {text:result.text,blocks:result.blocks,confidence:result.confidence,elapsedMs:Math.round(performance.now()-startedAt),engine:'tesseract.js'};
+    }
+    const reviewIssue = visuallyMultiple || textMultiple ? 'multiple_results' : parseBookMetadataFromOcr(result.text, opts?.bookHint).reviewIssue;
+    progress?.({stage:'done',message:'识别完成，请核对以下字段。',progress:1});
+    return {text:result.text,blocks:result.blocks,confidence:result.confidence,elapsedMs:Math.round(performance.now()-startedAt),engine:'tesseract.js',reviewIssue};
   }
   try { return await Promise.race([execute(),stopped]); }
   finally {
