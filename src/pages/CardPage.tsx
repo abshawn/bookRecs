@@ -1,3 +1,4 @@
+import { canJoinCurrentActivity, getCurrentActivity, themeLabel } from '../config/activities';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Copy, Download, Share2, ShieldAlert, X } from 'lucide-react';
@@ -11,6 +12,7 @@ interface CardPageProps {
   record: BookRecord;
   onConfirmCoverRights?: () => void;
   onChangeRecipient?: (recipient: RecipientType) => void;
+  onJoinActivity?: () => void;
   onFinish: () => void;
   onBack: () => void;
   onToast: (msg: string) => void;
@@ -47,6 +49,7 @@ export const CardPage: React.FC<CardPageProps> = ({
   record,
   onConfirmCoverRights,
   onChangeRecipient,
+  onJoinActivity,
   onFinish,
   onBack,
   onToast,
@@ -58,6 +61,7 @@ export const CardPage: React.FC<CardPageProps> = ({
   const [exporting, setExporting] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  const activity = getCurrentActivity();
   const [savedPreview, setSavedPreview] = useState<SavedPreview | null>(null);
   const closePreviewRef = useRef<HTMLButtonElement>(null);
   const inWeChat = /MicroMessenger/i.test(navigator.userAgent);
@@ -119,7 +123,7 @@ export const CardPage: React.FC<CardPageProps> = ({
   async function handleCopyText() {
     const lines = [
       `推荐《${record.book.title}》（${record.book.author}${record.book.press ? ` / ${record.book.press}` : ''}）`,
-      `推荐给：${record.recipient}${record.theme ? ` · ${record.theme}年度荐书` : ''}`,
+      `推荐给：${record.recipient}${record.theme ? ` · ${themeLabel(record.theme)}` : ''}`,
       '',
       record.reason,
     ];
@@ -162,6 +166,15 @@ export const CardPage: React.FC<CardPageProps> = ({
             {(['自己','孩子','父母','朋友','爱人'] as RecipientType[]).map(who => <option key={who} value={who}>{who}</option>)}
           </select>
           <span style={{fontSize:12,color:'var(--ink-3)',flex:'1 1 140px'}}>自动更新原档案和卡片，重新保存图片即可。</span>
+        </div>
+      )}
+      {onJoinActivity && activity && canJoinCurrentActivity(record, activity) && (
+        <div className="card" style={{padding:14,marginBottom:14,background:'var(--amber-bg)',borderColor:'var(--amber-line)',display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+          <div style={{flex:'1 1 180px'}}>
+            <div style={{fontSize:14,fontWeight:600}}>参加「{activity.title}」</div>
+            <div style={{fontSize:12,color:'var(--ink-2)'}}>给这条已有荐书加上活动标记，不新增记录。</div>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={exporting} onClick={onJoinActivity}>参加活动</button>
         </div>
       )}
       <div className="card-layout">

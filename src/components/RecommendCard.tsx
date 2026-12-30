@@ -1,3 +1,4 @@
+import { themeLabel } from '../config/activities';
 import React from 'react';
 import type { BookRecord, CardPaperStyle } from '../types';
 import { BookCover } from './BookCover';
@@ -39,7 +40,7 @@ export const RecommendCard: React.FC<RecommendCardProps> = ({
           </div>
           <div className="rec-card-tags">
             <span className="rec-card-tag">推荐给「{record.recipient}」</span>
-            {record.theme && <span className="rec-card-tag">{record.theme} 年度荐书</span>}
+            {record.theme && <span className="rec-card-tag">{themeLabel(record.theme)}</span>}
           </div>
         </div>
       </div>

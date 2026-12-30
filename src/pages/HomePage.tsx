@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { activityRange, getCurrentActivity, themeLabel, type RecommendationActivity } from '../config/activities';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Calendar, FileEdit, Sparkles } from 'lucide-react';
 import type { Draft, RecipientType } from '../types';
 import { RECIPIENTS } from '../rules/evaluation';
@@ -10,7 +11,7 @@ interface HomePageProps {
   onStartFromIntent: (intent: ParsedIntent) => void;
   onStartGeneral: () => void;
   onStartScene: (r: RecipientType) => void;
-  onStartTheme: () => void;
+  onStartTheme: (activity: RecommendationActivity) => void;
   onResumeDraft: () => void;
   onDiscardDraft: () => void;
   onOpenArchive: () => void;
@@ -36,6 +37,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [intentInput, setIntentInput] = useState('');
   const [confirmedRecipient, setConfirmedRecipient] = useState<RecipientType | ''>('');
   const [showConfirm, setShowConfirm] = useState(false);
+  const [activity, setActivity] = useState(()=>getCurrentActivity());
+  useEffect(()=>{
+    const update=()=>setActivity(getCurrentActivity());
+    const timer=window.setInterval(update,60000);
+    window.addEventListener('focus',update);
+    return ()=>{window.clearInterval(timer);window.removeEventListener('focus',update)};
+  },[]);
 
   const parsed = useMemo(() => parseRecommendationIntent(intentInput), [intentInput]);
   const hasDraft = Boolean(draft && (draft.reason.trim() || draft.question.trim() || draft.book));
@@ -67,6 +75,17 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="page-shell">
+      {activity && <button className="theme-banner btn-full" onClick={() => onStartTheme(activity)} style={{textAlign:'left',flexWrap:'wrap',marginBottom:16}}>
+        <div style={{display:'flex',alignItems:'flex-start',gap:14,flex:'1 1 230px',minWidth:0}}>
+          <Calendar size={22} color="#8C621B" style={{flexShrink:0,marginTop:3}} />
+          <div>
+            <div style={{fontSize:12,color:'var(--amber)',fontWeight:600,marginBottom:4}}>正在进行 · {activityRange(activity)}</div>
+            <div style={{fontFamily:'var(--serif)',fontSize:18,fontWeight:700,color:'#8C621B'}}>{activity.title} · {activity.subtitle}</div>
+            <div style={{fontSize:13,color:'#57544C',marginTop:5,lineHeight:1.7}}>{activity.prompt}</div>
+          </div>
+        </div>
+        <span className="chip amber" style={{whiteSpace:'nowrap'}}>参加活动 <ArrowRight size={13}/></span>
+      </button>}
       <section className="hero-card">
         <div className="hero-kicker">积累人与书的故事 · 不是维护书库</div>
         <h1 className="hero-title">
@@ -202,7 +221,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div style={{ fontSize: 12.5, color: '#57544C', marginTop: 2 }}>
                 {draft.book ? `《${draft.book.title}》` : '（尚未选书）'}
                 {draft.recipient ? ` · 推荐给「${draft.recipient}」` : ''}
-                {draft.theme ? ` · ${draft.theme} 年度` : ''}
+                {draft.theme ? ` · ${themeLabel(draft.theme)}` : ''}
               </div>
             </div>
           </div>
@@ -234,20 +253,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         ))}
       </div>
 
-      <button className="theme-banner btn-full" onClick={onStartTheme} style={{ textAlign: 'left' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Calendar size={22} color="#8C621B" />
-          <div>
-            <div style={{ fontFamily: 'var(--serif)', fontSize: 17, fontWeight: 700, color: '#8C621B' }}>
-              2027 年度荐书
-            </div>
-            <div style={{ fontSize: 13, color: '#57544C', marginTop: 2 }}>
-              参与年度活动标记，仍可推荐给自己、孩子、父母、朋友或爱人
-            </div>
-          </div>
-        </div>
-        <span className="chip amber">年度活动</span>
-      </button>
+
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import { themeLabel } from '../config/activities';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -174,7 +175,7 @@ export const BookSearchPage: React.FC<BookSearchPageProps> = ({
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         <span className="chip">推荐给「{recipient || '自己'}」</span>
-        {theme && <span className="chip amber">参与 {theme} 年度荐书</span>}
+        {theme && <span className="chip amber">参与 {themeLabel(theme)}</span>}
         {intentText && <span className="chip">想法：{intentText}</span>}
       </div>
 

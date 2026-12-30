@@ -1,3 +1,4 @@
+import { themeLabel } from '../config/activities';
 import React from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react';
 import type { AnnualTheme, Book, RecipientType } from '../types';
@@ -81,7 +82,7 @@ export const ComposePage: React.FC<ComposePageProps> = ({
             )}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
               <span className="chip">推荐给「{recipient || '自己'}」</span>
-              {theme && <span className="chip amber">{theme} 年度荐书</span>}
+              {theme && <span className="chip amber">{themeLabel(theme)}</span>}
               {bookVerified && book.complete ? (
                 <span className="chip pine">
                   <CheckCircle2 size={12} />

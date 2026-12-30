@@ -1,3 +1,4 @@
+import { themeLabel } from '../config/activities';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -284,7 +285,7 @@ export const ScreenshotOcrPage: React.FC<ScreenshotOcrPageProps> = ({
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <span className="chip">推荐给「{recipient || '自己'}」</span>
-        {theme && <span className="chip amber">{theme} 年度荐书</span>}
+        {theme && <span className="chip amber">{themeLabel(theme)}</span>}
         <span className="chip pine">
           <ShieldCheck size={12} />
           纯浏览器本地识别 · 原图不上传不保存

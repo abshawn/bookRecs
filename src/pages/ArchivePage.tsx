@@ -1,3 +1,4 @@
+import { summarizeActivities, themeLabel } from '../config/activities';
 import React, { useState } from 'react';
 import { Award, Calendar, Plus } from 'lucide-react';
 import type { BookRecord, Draft, BackupMergePreview, RecommendationStory } from '../types';
@@ -75,7 +76,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
   const info = getRealmInfo(records);
   const hasSample = records.some((r) => r.sample);
   const eventGot = records.some((r) => r.eventGranted);
-  const annualCount = records.filter((r) => r.theme === '2027').length;
+  const activities = summarizeActivities(records);
 
   return (
     <div className="page-shell wide">
@@ -158,7 +159,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
                 {r.book.title}
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--ink-2)', marginTop: 3 }}>
-                推荐给「{r.recipient}」{r.theme ? ` · ${r.theme} 年度` : ''}
+                推荐给「{r.recipient}」{r.theme ? ` · ${themeLabel(r.theme)}` : ''}
               </div>
               <div
                 style={{
@@ -208,13 +209,11 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
         <div className="card" style={{ padding: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14.5 }}>
             <Calendar size={17} color="#8C621B" />
-            <span>年度荐书记录</span>
+            <span>荐书活动记录</span>
           </div>
-          <p style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 8, lineHeight: 1.65 }}>
-            {annualCount > 0
-              ? `2027 年度荐书已参与 ${annualCount} 条（独立主题维度，可与任意对象叠加）。`
-              : '还没有参与 2027 年度荐书。在首页点击年度主题入口即可叠加参与。'}
-          </p>
+          {activities.length ? <ul style={{listStyle:'none',fontSize:13,color:'var(--ink-2)',marginTop:8,lineHeight:1.8}}>
+            {activities.map(a=><li key={a.id}>{a.title} · {a.count} 条</li>)}
+          </ul> : <p style={{fontSize:13,color:'var(--ink-2)',marginTop:8,lineHeight:1.65}}>尚未参加荐书活动。活动期间在首页参加，历史主题会随荐书永久保留。</p>}
         </div>
       </div>
     </div>

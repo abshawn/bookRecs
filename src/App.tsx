@@ -1,3 +1,4 @@
+import { activitySnapshot, canJoinCurrentActivity, getCurrentActivity, type RecommendationActivity } from './config/activities';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnnualTheme, Book, BookRecord, BackupMergePreview, Draft, RecipientType, Screen } from './types';
 import {
@@ -172,8 +173,9 @@ export default function App() {
     setScreen('recipient');
   }
 
-  function startTheme() {
-    setTheme('2027');
+  function startTheme(activity: RecommendationActivity) {
+    if (getCurrentActivity()?.id !== activity.id) { showToast('活动已切换，请重新选择'); return; }
+    setTheme(activitySnapshot(activity));
     setRecipient(null);
     resetComposeState();
     setScreen('recipient');
@@ -280,6 +282,18 @@ export default function App() {
     showToast('推荐对象已更新，可以重新保存图片');
   }
 
+  function handleJoinCurrentActivity() {
+    if (!current) return;
+    const activity = getCurrentActivity();
+    if (!activity || !canJoinCurrentActivity(current, activity)) return;
+    const updatedRecord = {...current, theme:activitySnapshot(activity)};
+    const nextRecords=records.map(r=>r.id===current.id?updatedRecord:r);
+    try { localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(nextRecords)); }
+    catch { showToast('未能保存活动标记，请检查本地存储后重试'); return; }
+    setRecords(nextRecords);
+    setCurrent(updatedRecord);
+    showToast('已参加活动，原荐书记录不变，可重新保存图片');
+  }
   function handleConfirmCurrentCoverRights() {
     if (!current) return;
     const updatedRecord: BookRecord = {
@@ -475,6 +489,7 @@ export default function App() {
             record={current}
             onConfirmCoverRights={handleConfirmCurrentCoverRights}
             onChangeRecipient={handleChangeCurrentRecipient}
+            onJoinActivity={handleJoinCurrentActivity}
             onFinish={() => setScreen('archive')}
             onBack={() => setScreen('archive')}
             onToast={showToast}

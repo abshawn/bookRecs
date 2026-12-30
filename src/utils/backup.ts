@@ -1,3 +1,4 @@
+import { isAnnualTheme, normalizedTheme } from '../config/activities.ts';
 import type {
   AnnualTheme,
   BackupMergePreview,
@@ -332,8 +333,8 @@ function validateBookRecord(raw: unknown, index: number): ValidationResult<BookR
   if (typeof raw.recipient !== 'string' || !VALID_RECIPIENTS.includes(raw.recipient as RecipientType)) {
     return { ok: false, error: `${label}推荐对象无效` };
   }
-  if (raw.theme !== null && raw.theme !== '2027') {
-    return { ok: false, error: `${label}年度主题无效` };
+  if (!isAnnualTheme(raw.theme)) {
+    return { ok: false, error: `${label}活动主题无效` };
   }
   const dateRes = validateStringField(raw, 'date', `${label}日期`, true);
   if (!dateRes.ok) return dateRes;
@@ -363,7 +364,7 @@ function validateBookRecord(raw: unknown, index: number): ValidationResult<BookR
     score: raw.score,
     qScore: raw.qScore,
     recipient: raw.recipient as RecipientType,
-    theme: raw.theme as AnnualTheme,
+    theme: normalizedTheme(raw.theme as AnnualTheme),
     date: dateRes.value.trim(),
     realm: raw.realm,
     eventGranted: raw.eventGranted,
@@ -381,8 +382,8 @@ function validateDraft(raw: unknown): ValidationResult<Draft | null> {
   if (!isPlainObject(raw)) {
     return { ok: false, error: '草稿字段格式无效' };
   }
-  if (raw.theme !== null && raw.theme !== '2027') {
-    return { ok: false, error: '草稿年度主题无效' };
+  if (!isAnnualTheme(raw.theme)) {
+    return { ok: false, error: '草稿活动主题无效' };
   }
   if (
     raw.recipient !== null &&
@@ -414,7 +415,7 @@ function validateDraft(raw: unknown): ValidationResult<Draft | null> {
   if (!updatedAtRes.ok) return updatedAtRes;
 
   const draft: Draft = {
-    theme: raw.theme as AnnualTheme,
+    theme: normalizedTheme(raw.theme as AnnualTheme),
     recipient: raw.recipient as RecipientType | null,
     book,
     bookVerified: raw.bookVerified,

@@ -14,7 +14,9 @@ export type Screen =
 
 export type RecipientType = '自己' | '孩子' | '父母' | '朋友' | '爱人';
 
-export type AnnualTheme = '2027' | null;
+export interface ActivityTheme { id: string; title: string }
+// Legacy annual marker and immutable festival snapshots.
+export type AnnualTheme = '2027' | ActivityTheme | null;
 
 export type BookSource = 'preset' | 'openlibrary' | 'manual' | 'douban_screenshot' | 'screenshot';
 

@@ -1,3 +1,4 @@
+import { themeLabel } from '../config/activities';
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { AnnualTheme, RecipientType } from '../types';
@@ -22,13 +23,13 @@ export const RecipientPage: React.FC<RecipientPageProps> = ({ theme, onSelect, o
 
       {theme && (
         <div style={{ marginBottom: 18 }}>
-          <span className="chip amber">你正在参与「{theme} 年度荐书」· 请选择推荐对象</span>
+          <span className="chip amber">你正在参与「{themeLabel(theme)}」· 请选择推荐对象</span>
         </div>
       )}
 
       <h1 className="page-title">这本书，想推荐给谁？</h1>
       <p className="page-desc">
-        先想好收件人，推荐理由会更具体。年度主题是活动的标记，与推荐对象分开记录。
+        先想好收件人，推荐理由会更具体。活动主题与推荐对象分开记录。
       </p>
 
       <div className="recipient-grid pick" style={{ marginTop: 28 }}>
