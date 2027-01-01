@@ -13,6 +13,7 @@ import type { CapturedScreenshot } from './services/screenCapture';
 import type { ParsedIntent } from './utils/intentParser';
 import { clearSearchResume, loadSearchResume, saveSearchResume } from './utils/searchResume';
 import { downloadJsonBackup, mergeBackupRecords, persistMergedBackup } from './utils/backup';
+import { persistBookMetadataEdit, type BookMetadataEdit } from './utils/editBook';
 import { GITHUB_REPO_URL, Header } from './components/Header';
 import { HomePage } from './pages/HomePage';
 import { RecipientPage } from './pages/RecipientPage';
@@ -289,6 +290,19 @@ export default function App() {
     }
   }
 
+  function handleEditBook(id: string, edits: BookMetadataEdit): string | null {
+    try {
+      const result = persistBookMetadataEdit(localStorage, STORAGE_RECORDS_KEY, records, id, edits);
+      if (!result.ok) return result.error;
+      setRecords(result.records);
+      setCurrent(previous => previous?.id === id ? result.record : previous);
+      showToast('书籍信息已更新，可以重新保存荐书卡');
+      return null;
+    } catch {
+      return '未能保存修改，原记录未变；请检查本地存储后重试。';
+    }
+  }
+
   function handleChangeCurrentRecipient(who: RecipientType) {
     if (!current || current.sample || current.recipient === who) return;
     const updatedRecord = { ...current, recipient: who, score: qualityScore(current.reason, who) };
@@ -515,6 +529,7 @@ export default function App() {
             record={current}
             onConfirmCoverRights={handleConfirmCurrentCoverRights}
             onChangeRecipient={handleChangeCurrentRecipient}
+            onEditBook={edits => handleEditBook(current.id, edits)}
             onJoinActivity={handleJoinCurrentActivity}
             onFinish={() => setScreen('archive')}
             onBack={() => setScreen('archive')}
@@ -545,6 +560,7 @@ export default function App() {
               showToast(`导入完成：新增 ${merged.addedCount} 条档案，跳过 ${merged.skippedDuplicateCount} 条重复${merged.draftRestored ? '，已恢复草稿' : ''}。`);
               return null;
             }}
+            onEditBook={handleEditBook}
             onUpdateStory={(id, story) => { setRecords(prev => prev.map(r => r.id===id ? {...r,story} : r)); showToast('已保存这段故事'); }}
           />
         )}

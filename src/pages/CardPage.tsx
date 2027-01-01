@@ -7,11 +7,14 @@ import { exportCardElementToPng } from '../utils/cardExport';
 import { RecommendCard } from '../components/RecommendCard';
 import { Toggle } from '../components/Toggle';
 import { BOOKRECS_HOME_URL } from '../utils/projectLinks';
+import { BookMetadataEditor } from '../components/BookMetadataEditor';
+import type { BookMetadataEdit } from '../utils/editBook';
 
 interface CardPageProps {
   record: BookRecord;
   onConfirmCoverRights?: () => void;
   onChangeRecipient?: (recipient: RecipientType) => void;
+  onEditBook?: (edit: BookMetadataEdit) => string | null;
   onJoinActivity?: () => void;
   onFinish: () => void;
   onBack: () => void;
@@ -49,6 +52,7 @@ export const CardPage: React.FC<CardPageProps> = ({
   record,
   onConfirmCoverRights,
   onChangeRecipient,
+  onEditBook,
   onJoinActivity,
   onFinish,
   onBack,
@@ -158,6 +162,12 @@ export const CardPage: React.FC<CardPageProps> = ({
         </p>
       </div>
 
+      {!record.sample && onEditBook && (
+        <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <BookMetadataEditor key={record.id} book={record.book} disabled={exporting} onSave={onEditBook} />
+          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>书名写错了？修改后重新保存图片即可。</span>
+        </div>
+      )}
       {!record.sample && onChangeRecipient && (
         <div className="card" style={{padding:14,marginBottom:14,display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
           <label htmlFor="card-recipient" style={{fontWeight:600,fontSize:14}}>修改推荐对象</label>

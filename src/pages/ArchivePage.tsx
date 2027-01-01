@@ -5,6 +5,8 @@ import type { BookRecord, Draft, BackupMergePreview, RecommendationStory } from 
 import { getRealmInfo, realmLine } from '../rules/evaluation';
 import { BookCover } from '../components/BookCover';
 import { ArchiveDataTools } from '../components/ArchiveDataTools';
+import { BookMetadataEditor } from '../components/BookMetadataEditor';
+import type { BookMetadataEdit } from '../utils/editBook';
 
 interface ArchivePageProps {
   records: BookRecord[];
@@ -15,6 +17,7 @@ interface ArchivePageProps {
   onOpenHonorWall: () => void;
   onExportBackup: () => void;
   onUpdateStory: (id: string, story: RecommendationStory) => void;
+  onEditBook: (id: string, edit: BookMetadataEdit) => string | null;
 }
 
 export const ArchivePage: React.FC<ArchivePageProps> = ({
@@ -26,6 +29,7 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
   onOpenHonorWall,
   onExportBackup,
   onUpdateStory,
+  onEditBook,
 }) => {
   const dataTools = <ArchiveDataTools records={records} draft={draft} onExportBackup={onExportBackup} onImportBackup={onImportBackup} />;
   if (records.length === 0) {
@@ -181,6 +185,11 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
               </div>
             </div>
           </button>
+          {!r.sample && (
+            <div className="card" style={{ margin: '4px 0', padding: 10 }}>
+              <BookMetadataEditor book={r.book} onSave={edit => onEditBook(r.id, edit)} />
+            </div>
+          )}
           <StoryEditor record={r} onSave={(story) => onUpdateStory(r.id, story)} />
           </div>
         ))}
